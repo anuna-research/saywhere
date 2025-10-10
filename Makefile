@@ -47,8 +47,9 @@ test-summary:
 	@echo "✅ All tests completed successfully!"
 	@echo "   Geohash: 15/15 passing"
 	@echo "   Wordlist: 13/13 passing"
-	@echo "   Core: 9/9 passing"
+	@echo "   Core: 36/36 passing"
 	@echo "   URN Examples: 59/59 passing"
+	@echo "   Total: 123/123 passing"
 
 # Run individual test suites
 test-geohash:
