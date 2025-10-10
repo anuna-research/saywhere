@@ -33,7 +33,7 @@ SayWhere: "apple.mountain.sunset.verify.20"
 ### Installation
 ```bash
 # Clone repository
-git clone https://github.com/yourusername/saywhere.git
+git clone https://codeberg.org/anuna/saywhere.git
 cd saywhere
 
 # Install dependencies
@@ -279,7 +279,7 @@ Contributions welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidel
 
 ```bash
 # Clone and setup
-git clone https://github.com/yourusername/saywhere.git
+git clone https://codeberg.org/anuna/saywhere.git
 cd saywhere
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
@@ -294,7 +294,7 @@ uvicorn saywhere.main:app --reload
 
 ## 📜 License
 
-[MIT License](LICENSE) (To be determined)
+GPL v3
 
 ## 🙏 Acknowledgments
 
@@ -305,8 +305,8 @@ uvicorn saywhere.main:app --reload
 
 ## 📞 Contact
 
-- **Issues**: [GitHub Issues](https://github.com/yourusername/saywhere/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/saywhere/discussions)
+- **Issues**: [Codeberg Issues](https://codeberg.org/anuna/saywhere/issues)
+- **Discussions**: [Codeberg Discussions](https://codeberg.org/anuna/saywhere/issues)
 
 ---
 

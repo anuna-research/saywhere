@@ -901,13 +901,13 @@ Implementations MUST pass:
 
 A reference implementation in Python is available at:
 ```
-https://github.com/saywhere/saywhere-py
+https://codeberg.org/anuna/saywhere
 ```
 
 Additional implementations:
-- JavaScript: `https://github.com/saywhere/saywhere-js`
-- Rust: `https://github.com/saywhere/saywhere-rs`
-- Go: `https://github.com/saywhere/saywhere-go`
+- JavaScript: `https://codeberg.org/anuna/saywhere-js`
+- Rust: `https://codeberg.org/anuna/saywhere-rs`
+- Go: `https://codeberg.org/anuna/saywhere-go`
 
 ---
 
