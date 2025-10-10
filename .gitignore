@@ -1,0 +1,39 @@
+# SayWhere - Git ignore file
+
+# Test output files
+*.log
+
+# Guile compiled files
+*.go
+.cache/
+
+# Editor files
+*~
+.#*
+\#*\#
+*.swp
+*.swo
+.DS_Store
+
+# Backup files
+*.bak
+*.backup
+*.orig
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+
+# IDE files
+.vscode/
+.idea/
+*.iml
+
+# OS files
+Thumbs.db
+.directory
+
+# Build artifacts
+build/
+dist/

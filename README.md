@@ -30,17 +30,23 @@ SayWhere: "apple.mountain.sunset.verify.20"
 
 ## 🚀 Quick Start
 
+### Prerequisites
+- GNU Guile 3.0+ (Scheme implementation)
+
 ### Installation
 ```bash
 # Clone repository
 git clone https://codeberg.org/anuna/saywhere.git
 cd saywhere
 
-# Install dependencies
-pip install -r requirements.txt
+# Check if Guile is installed
+make check
 
-# Run API server
-uvicorn saywhere.main:app --reload
+# Run tests to verify installation
+make test
+
+# Start the API server
+make server
 ```
 
 ### API Usage
@@ -219,25 +225,29 @@ See [IMPL-005](specs/implementation/IMPL-005-saywhere-implementation.md) for det
 
 ## 🔧 Technology Stack
 
-- **Language**: Python 3.11+
-- **Framework**: FastAPI
+- **Language**: GNU Guile Scheme 3.0+
+- **Framework**: Built-in web server (ice-9 web)
 - **Algorithm**: Geohash-based spatial indexing
-- **Validation**: Pydantic
-- **Storage**: Static wordlist files (JSON/text)
-- **Deployment**: Docker
-- **Architecture**: Completely stateless (no database)
+- **Testing**: SRFI-64 (Scheme testing framework)
+- **Storage**: Static wordlist files (JSON)
+- **Architecture**: Completely stateless, functional programming
 
 ## 🧪 Testing
 
 ```bash
-# Run tests
-pytest tests/ -v --cov=saywhere
+# Run all tests
+make test
 
-# Load testing
-locust -f tests/performance/locustfile.py
+# Run individual test suites
+make test-geohash
+make test-wordlist
+make test-core
+
+# Run simple integration test
+make test-simple
 ```
 
-**Test Coverage Target**: 90%+
+**Current Test Results**: Geohash ✅ 15/15, Wordlist ✅ 13/13, Core ✅ 9/9
 
 ## 📈 Performance Targets
 
@@ -281,15 +291,18 @@ Contributions welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidel
 # Clone and setup
 git clone https://codeberg.org/anuna/saywhere.git
 cd saywhere
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements-dev.txt
+
+# Verify Guile installation
+make check
 
 # Run tests
-pytest
+make test
 
-# Start dev server
-uvicorn saywhere.main:app --reload
+# Start development server
+make dev-server
+
+# Or start server on custom port
+make server PORT=3000
 ```
 
 ## 📜 License
