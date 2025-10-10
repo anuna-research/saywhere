@@ -25,284 +25,573 @@ RESTful API endpoints for bidirectional conversion between geographic coordinate
 
 ## 🌐 API Specification
 
+### Base URL Structure
+All endpoints follow the pattern: `https://api.example.com/api/v1/saywhere/`
+
+### Content Negotiation
+The API supports multiple response formats via the `Accept` header:
+- `application/json` (default)
+- `application/geo+json` (GeoJSON format for geographic data)
+- `application/ld+json` (JSON-LD with linked data context)
+
+### Hypermedia & HATEOAS
+All responses include hypermedia links following [RFC 8288](https://tools.ietf.org/html/rfc8288) and [IANA Link Relations](https://www.iana.org/assignments/link-relations/link-relations.xhtml) standards.
+
 ---
 
-### 1. Encode Coordinates to Words
+### 0. API Root (Self-Describing Endpoint)
 
 #### Endpoint Details
-- **Method**: POST
-- **Path**: `/api/v1/saywhere/encode`
-- **Description**: Converts geographic coordinates (latitude, longitude) into a deterministic 3-word phrase
+- **Method**: GET
+- **Path**: `/api/v1/saywhere/`
+- **Description**: Provides API discovery information, listing all available operations and their capabilities
 
 #### Parameters
 
 ##### Request Headers
 | Header | Required | Description | Example |
 |--------|----------|-------------|---------|
-| `Content-Type` | Yes | Request content type | `application/json` |
 | `Accept` | No | Response content type | `application/json` |
-
-##### Request Body Schema
-```json
-{
-  "type": "object",
-  "properties": {
-    "latitude": {
-      "type": "number",
-      "minimum": -90,
-      "maximum": 90,
-      "description": "Latitude in decimal degrees",
-      "example": 40.7128
-    },
-    "longitude": {
-      "type": "number",
-      "minimum": -180,
-      "maximum": 180,
-      "description": "Longitude in decimal degrees",
-      "example": -74.0060
-    },
-    "precision": {
-      "type": "string",
-      "enum": ["HIGH", "MEDIUM", "LOW"],
-      "default": "HIGH",
-      "description": "Grid cell precision level",
-      "example": "HIGH"
-    },
-    "language": {
-      "type": "string",
-      "pattern": "^[a-z]{2}$",
-      "default": "en",
-      "description": "ISO 639-1 language code",
-      "example": "en"
-    }
-  },
-  "required": ["latitude", "longitude"]
-}
-```
 
 ##### Example Request
 ```bash
-curl -X POST https://api.example.com/api/v1/saywhere/encode \
-  -H "Content-Type: application/json" \
-  -d '{
-    "latitude": 40.7128,
-    "longitude": -74.0060,
-    "precision": "HIGH",
-    "language": "en"
-  }'
+curl -X GET https://api.example.com/api/v1/saywhere/
 ```
 
-#### Response Schemas
+#### Response Schema
 
 ##### Success Response (200 OK)
 ```json
 {
-  "type": "object",
-  "properties": {
-    "success": {
-      "type": "boolean",
-      "example": true
+  "@context": "https://www.w3.org/ns/hydra/context.jsonld",
+  "@id": "/api/v1/saywhere/",
+  "@type": "ApiDocumentation",
+  "title": "SayWhere API",
+  "description": "Geographic coordinate to memorable word phrase conversion",
+  "version": "1.0.0",
+  "entrypoint": "/api/v1/saywhere/",
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/",
+      "type": "application/json",
+      "title": "API Root"
     },
-    "data": {
-      "type": "object",
-      "properties": {
-        "words": {
-          "type": "string",
-          "description": "Three words separated by dots",
-          "example": "apple.mountain.sunset"
-        },
-        "coordinates": {
-          "type": "object",
-          "properties": {
-            "latitude": {
-              "type": "number",
-              "description": "Quantized center point latitude",
-              "example": 40.71280
-            },
-            "longitude": {
-              "type": "number",
-              "description": "Quantized center point longitude",
-              "example": -74.00600
-            }
-          }
-        },
-        "bounds": {
-          "type": "object",
-          "description": "Bounding box of the grid cell",
-          "properties": {
-            "southwest": {
-              "type": "object",
-              "properties": {
-                "latitude": {"type": "number", "example": 40.71277},
-                "longitude": {"type": "number", "example": -74.00603}
-              }
-            },
-            "northeast": {
-              "type": "object",
-              "properties": {
-                "latitude": {"type": "number", "example": 40.71283},
-                "longitude": {"type": "number", "example": -74.00597}
-              }
-            }
-          }
-        },
-        "precision": {
-          "type": "string",
-          "example": "HIGH"
-        },
-        "cellSize": {
-          "type": "string",
-          "description": "Approximate cell dimensions",
-          "example": "3m x 3m"
-        },
-        "language": {
-          "type": "string",
-          "example": "en"
-        }
-      }
+    {
+      "rel": "service-doc",
+      "href": "/api/v1/saywhere/openapi.json",
+      "type": "application/openapi+json",
+      "title": "OpenAPI Specification"
     },
-    "meta": {
-      "type": "object",
-      "properties": {
-        "timestamp": {
-          "type": "string",
-          "format": "date-time",
-          "example": "2025-10-10T12:34:56Z"
-        },
-        "version": {
-          "type": "string",
-          "example": "1.0.0"
-        }
-      }
+    {
+      "rel": "service-desc",
+      "href": "/api/v1/saywhere/openapi.yaml",
+      "type": "application/openapi+yaml",
+      "title": "OpenAPI Specification (YAML)"
+    },
+    {
+      "rel": "about",
+      "href": "https://docs.example.com/saywhere",
+      "type": "text/html",
+      "title": "API Documentation"
+    }
+  ],
+  "operations": [
+    {
+      "name": "encode",
+      "method": "GET",
+      "path": "/api/v1/saywhere/encode",
+      "description": "Convert coordinates to word phrase",
+      "expects": "Coordinates",
+      "returns": "WordPhrase"
+    },
+    {
+      "name": "decode",
+      "method": "GET",
+      "path": "/api/v1/saywhere/decode",
+      "description": "Convert word phrase to coordinates",
+      "expects": "WordPhrase",
+      "returns": "Coordinates"
+    },
+    {
+      "name": "batch",
+      "method": "POST",
+      "path": "/api/v1/saywhere/batch",
+      "description": "Process multiple encode/decode operations",
+      "expects": "BatchRequest",
+      "returns": "BatchResponse"
+    },
+    {
+      "name": "wordlist",
+      "method": "GET",
+      "path": "/api/v1/saywhere/wordlist",
+      "description": "Retrieve wordlist metadata",
+      "returns": "WordlistMetadata"
+    }
+  ],
+  "supportedFormats": [
+    "application/json",
+    "application/geo+json",
+    "application/ld+json"
+  ],
+  "supportedLanguages": ["en", "es", "fr", "de"],
+  "rateLimit": {
+    "anonymous": {
+      "requests": 100,
+      "period": "minute"
     }
   }
 }
 ```
 
-##### Error Response (400 Bad Request)
+---
+
+### 0.1. OpenAPI Specification Endpoint
+
+#### Endpoint Details
+- **Method**: GET
+- **Path**: `/api/v1/saywhere/openapi.json` or `/api/v1/saywhere/openapi.yaml`
+- **Description**: Returns the complete OpenAPI 3.1 specification for the API
+
+##### Example Request
+```bash
+curl -X GET https://api.example.com/api/v1/saywhere/openapi.json
+```
+
+#### Response
+Returns a complete OpenAPI 3.1.0 specification document describing all endpoints, schemas, and examples.
+
+---
+
+### 1. Encode Coordinates to Words
+
+#### Endpoint Details
+- **Method**: GET
+- **Path**: `/api/v1/saywhere/encode`
+- **Description**: Converts geographic coordinates (latitude, longitude) into a deterministic 3-word phrase
+- **Idempotent**: Yes
+- **Cacheable**: Yes (public, max-age=31536000)
+
+#### Parameters
+
+##### Request Headers
+| Header | Required | Description | Example |
+|--------|----------|-------------|---------|
+| `Accept` | No | Response content type | `application/json`, `application/geo+json` |
+
+##### Query Parameters
+| Parameter | Type | Required | Default | Description | Constraints | Example |
+|-----------|------|----------|---------|-------------|-------------|---------|
+| `lat` | number | Yes | - | Latitude in decimal degrees | -90 to 90 | `40.7128` |
+| `lon` | number | Yes | - | Longitude in decimal degrees | -180 to 180 | `-74.0060` |
+| `words` | integer | No | `3` | Number of words in phrase (hierarchical precision) | 1-6 | `3` |
+| `lang` | string | No | `en` | ISO 639-1 language code | 2-letter code | `en` |
+| `alt` | integer | No | - | Altitude in units (unitless, see RFC Section 9.1) | -1000 to 10000 | `20` |
+
+**Precision Note**: The `words` parameter determines spatial precision following RFC-SAYWHERE-001 Section 3.2.2:
+- `words=1`: ~900km (city/large region)
+- `words=2`: ~28km (city/district)
+- `words=3`: ~900m (neighborhood) - **Default**
+- `words=4`: ~27m (building/street)
+- `words=5`: ~90cm (precise position/room)
+- `words=6`: ~2.7cm (sub-meter precision)
+
+**Altitude Note**: Per RFC Section 9.1, altitude is expressed as unitless integers. The API uses a configurable step size:
+- **Default step size**: 3.0 meters
+- Example: `alt=20` represents 20 units × 3.0m = 60.0 meters
+- Range: -1000 to 10000 units (−3000m to +30000m with 3.0m steps)
+- Configuration is documented in API metadata and responses
+
+##### Example Requests
+```bash
+# Basic request (3 words, neighborhood precision ~900m)
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060'
+
+# City-level (2 words, ~28km)
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=2'
+
+# Building-level (4 words, ~27m)
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=4&lang=en'
+
+# With altitude (3D positioning - 20 units = 60m with default 3.0m steps)
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&alt=20'
+
+# Request GeoJSON format
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060' \
+  -H "Accept: application/geo+json"
+```
+
+#### Response Schemas
+
+##### Success Response (200 OK) - application/json
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "INVALID_COORDINATES",
-    "message": "Latitude must be between -90 and 90",
-    "details": {
-      "field": "latitude",
-      "value": 100.5,
-      "constraint": "range"
+  "@context": "https://schema.org",
+  "@type": "Place",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "saywhere",
+    "value": "apple.mountain.sunset"
+  },
+  "words": "apple.mountain.sunset",
+  "wordCount": 3,
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 40.71280,
+    "longitude": -74.00600
+  },
+  "bounds": {
+    "@type": "GeoShape",
+    "box": "40.71277,-74.00603 40.71283,-74.00597"
+  },
+  "precisionMeters": "~900m",
+  "geohash": "dr5reg",
+  "language": "en",
+  "hierarchical": [
+    {
+      "words": "apple",
+      "wordCount": 1,
+      "precision": "~900km",
+      "href": "/api/v1/saywhere/decode?words=apple"
+    },
+    {
+      "words": "apple.mountain",
+      "wordCount": 2,
+      "precision": "~28km",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain"
+    },
+    {
+      "words": "apple.mountain.sunset",
+      "wordCount": 3,
+      "precision": "~900m",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset"
     }
+  ],
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&lang=en",
+      "type": "application/json",
+      "title": "This resource"
+    },
+    {
+      "rel": "alternate",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&lang=en",
+      "type": "application/geo+json",
+      "title": "GeoJSON representation"
+    },
+    {
+      "rel": "related",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset&lang=en",
+      "type": "application/json",
+      "title": "Decode this word phrase"
+    },
+    {
+      "rel": "up",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain&lang=en",
+      "type": "application/json",
+      "title": "Parent region (less precise)"
+    },
+    {
+      "rel": "collection",
+      "href": "/api/v1/saywhere/",
+      "type": "application/json",
+      "title": "API root"
+    }
+  ],
+  "meta": {
+    "timestamp": "2025-10-10T12:34:56Z",
+    "apiVersion": "1.0.0",
+    "rfc": "RFC-SAYWHERE-001",
+    "encoding": "hierarchical",
+    "cacheControl": "public, max-age=31536000, immutable"
   }
+}
+```
+
+##### Success Response (200 OK) - application/geo+json
+```json
+{
+  "type": "Feature",
+  "id": "saywhere:apple.mountain.sunset",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [-74.00600, 40.71280]
+  },
+  "bbox": [-74.00603, 40.71277, -74.00597, 40.71283],
+  "properties": {
+    "saywhere": "apple.mountain.sunset",
+    "precision": "HIGH",
+    "cellSize": "3m x 3m",
+    "language": "en",
+    "title": "apple.mountain.sunset"
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&precision=HIGH&lang=en",
+      "type": "application/geo+json"
+    },
+    {
+      "rel": "alternate",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&precision=HIGH&lang=en",
+      "type": "application/json"
+    },
+    {
+      "rel": "related",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset&lang=en",
+      "type": "application/json",
+      "title": "Decode"
+    }
+  ]
+}
+```
+
+##### Error Response (400 Bad Request) - RFC 7807 Problem Details
+```json
+{
+  "type": "https://api.example.com/problems/invalid-coordinates",
+  "title": "Invalid Coordinates",
+  "status": 400,
+  "detail": "Latitude must be between -90 and 90",
+  "instance": "/api/v1/saywhere/encode?lat=100.5&lon=-74.0060",
+  "invalidParams": [
+    {
+      "name": "lat",
+      "value": 100.5,
+      "reason": "Latitude out of valid range (-90 to 90)"
+    }
+  ],
+  "links": [
+    {
+      "rel": "about",
+      "href": "https://docs.example.com/saywhere/errors#invalid-coordinates",
+      "title": "Error documentation"
+    }
+  ]
 }
 ```
 
 #### Error Responses
-| Status Code | Error Code | Description | Example Cause |
-|-------------|------------|-------------|---------------|
-| 400 | INVALID_COORDINATES | Invalid latitude/longitude | Lat > 90 or < -90 |
-| 400 | INVALID_PRECISION | Unknown precision level | precision = "ULTRA" |
-| 400 | INVALID_LANGUAGE | Unsupported language code | language = "zz" |
-| 429 | RATE_LIMIT_EXCEEDED | Too many requests | > 100 requests/min |
-| 500 | INTERNAL_ERROR | Server processing error | Algorithm failure |
+All errors follow [RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807) format with `Content-Type: application/problem+json`.
+
+| Status Code | Problem Type | Title | Example Cause |
+|-------------|--------------|-------|---------------|
+| 400 | `invalid-coordinates` | Invalid Coordinates | Lat > 90 or < -90, Lon > 180 or < -180 |
+| 400 | `invalid-precision` | Invalid Precision | precision = "ULTRA" |
+| 400 | `invalid-language` | Unsupported Language | lang = "zz" |
+| 400 | `missing-parameter` | Missing Required Parameter | lat or lon not provided |
+| 429 | `rate-limit-exceeded` | Rate Limit Exceeded | > 100 requests/min |
+| 500 | `internal-error` | Internal Server Error | Algorithm failure |
+
+##### Response Headers
+```
+Content-Type: application/problem+json
+Cache-Control: no-cache
+```
 
 ---
 
 ### 2. Decode Words to Coordinates
 
 #### Endpoint Details
-- **Method**: POST
+- **Method**: GET
 - **Path**: `/api/v1/saywhere/decode`
-- **Description**: Converts a 3-word phrase back into geographic coordinates and bounding box
+- **Description**: Converts a hierarchical word phrase (1-6 words) or URN back into geographic coordinates and bounding box
+- **Idempotent**: Yes
+- **Cacheable**: Yes (public, max-age=31536000)
+- **URN Support**: Accepts both plain phrases and RFC-compliant URNs (RFC Section 10)
 
 #### Parameters
 
-##### Request Body Schema
-```json
-{
-  "type": "object",
-  "properties": {
-    "words": {
-      "type": "string",
-      "pattern": "^[a-z]+\\.[a-z]+\\.[a-z]+$",
-      "description": "Three words separated by dots",
-      "example": "apple.mountain.sunset"
-    },
-    "language": {
-      "type": "string",
-      "pattern": "^[a-z]{2}$",
-      "default": "en",
-      "description": "ISO 639-1 language code",
-      "example": "en"
-    }
-  },
-  "required": ["words"]
-}
-```
+##### Request Headers
+| Header | Required | Description | Example |
+|--------|----------|-------------|---------|
+| `Accept` | No | Response content type | `application/json`, `application/geo+json` |
 
-##### Example Request
+##### Query Parameters
+| Parameter | Type | Required | Default | Description | Constraints | Example |
+|-----------|------|----------|---------|-------------|-------------|---------|
+| `words` | string | Yes | - | Variable-length phrase or URN | 1-6 words, dot-separated | `apple.mountain.sunset` |
+| `lang` | string | No | `en` | ISO 639-1 language code | 2-letter code | `en` |
+
+**Format Support**:
+- **Plain phrases**: `apple`, `apple.mountain`, `apple.mountain.sunset` (1-6 words)
+- **URN format**: `urn:saywhere:en:apple.mountain.sunset` (RFC Section 10)
+- **With altitude**: `apple.mountain.sunset:20` or `urn:saywhere:en:apple.mountain.sunset:20`
+
+##### Example Requests
 ```bash
-curl -X POST https://api.example.com/api/v1/saywhere/decode \
-  -H "Content-Type: application/json" \
-  -d '{
-    "words": "apple.mountain.sunset",
-    "language": "en"
-  }'
+# Basic decode (3 words)
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset'
+
+# Variable precision (1 word for region)
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple'
+
+# Using URN format
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=urn:saywhere:en:apple.mountain.sunset'
+
+# With altitude
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset:20&lang=en'
+
+# Request GeoJSON format
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset' \
+  -H "Accept: application/geo+json"
 ```
 
 #### Response Schemas
 
-##### Success Response (200 OK)
+##### Success Response (200 OK) - application/json
 ```json
 {
-  "success": true,
-  "data": {
-    "coordinates": {
-      "latitude": 40.71280,
-      "longitude": -74.00600
-    },
-    "bounds": {
-      "southwest": {
-        "latitude": 40.71277,
-        "longitude": -74.00603
-      },
-      "northeast": {
-        "latitude": 40.71283,
-        "longitude": -74.00597
-      }
-    },
-    "precision": "HIGH",
-    "cellSize": "3m x 3m",
-    "language": "en"
+  "@context": "https://schema.org",
+  "@type": "Place",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "saywhere",
+    "value": "apple.mountain.sunset"
   },
+  "words": "apple.mountain.sunset",
+  "wordCount": 3,
+  "urn": "urn:saywhere:en:apple.mountain.sunset",
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 40.71280,
+    "longitude": -74.00600
+  },
+  "bounds": {
+    "@type": "GeoShape",
+    "box": "40.71277,-74.00603 40.71283,-74.00597"
+  },
+  "precisionMeters": "~900m",
+  "geohash": "dr5reg",
+  "language": "en",
+  "hierarchical": {
+    "level": 3,
+    "parent": {
+      "words": "apple.mountain",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain"
+    },
+    "children": {
+      "available": true,
+      "precision": "~27m",
+      "example": "apple.mountain.sunset.river"
+    }
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset&lang=en",
+      "type": "application/json",
+      "title": "This resource"
+    },
+    {
+      "rel": "alternate",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset&lang=en",
+      "type": "application/geo+json",
+      "title": "GeoJSON representation"
+    },
+    {
+      "rel": "related",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&lang=en",
+      "type": "application/json",
+      "title": "Encode these coordinates"
+    },
+    {
+      "rel": "up",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain&lang=en",
+      "type": "application/json",
+      "title": "Parent region (less precise)"
+    },
+    {
+      "rel": "collection",
+      "href": "/api/v1/saywhere/",
+      "type": "application/json",
+      "title": "API root"
+    }
+  ],
   "meta": {
     "timestamp": "2025-10-10T12:34:56Z",
-    "version": "1.0.0"
+    "apiVersion": "1.0.0",
+    "rfc": "RFC-SAYWHERE-001",
+    "encoding": "hierarchical",
+    "cacheControl": "public, max-age=31536000, immutable"
   }
 }
 ```
 
-##### Error Response (404 Not Found)
+##### Success Response (200 OK) - application/geo+json
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "WORD_NOT_FOUND",
-    "message": "One or more words not found in wordlist",
-    "details": {
-      "invalidWords": ["applezzz"],
-      "suggestions": ["apple", "applied", "applies"]
+  "type": "Feature",
+  "id": "urn:saywhere:en:apple.mountain.sunset",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [-74.00600, 40.71280]
+  },
+  "bbox": [-74.00603, 40.71277, -74.00597, 40.71283],
+  "properties": {
+    "saywhere": "apple.mountain.sunset",
+    "wordCount": 3,
+    "precisionMeters": "~900m",
+    "geohash": "dr5reg",
+    "language": "en",
+    "title": "apple.mountain.sunset"
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset",
+      "type": "application/geo+json"
+    },
+    {
+      "rel": "up",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain",
+      "type": "application/geo+json",
+      "title": "Parent region"
     }
-  }
+  ]
+}
+```
+
+##### Error Response (404 Not Found) - RFC 7807 Problem Details
+```json
+{
+  "type": "https://api.example.com/problems/word-not-found",
+  "title": "Word Not Found",
+  "status": 404,
+  "detail": "One or more words not found in wordlist",
+  "instance": "/api/v1/saywhere/decode?words=applezzz.mountain.sunset",
+  "invalidWords": ["applezzz"],
+  "suggestions": ["apple", "applied", "applies"],
+  "links": [
+    {
+      "rel": "about",
+      "href": "https://docs.example.com/saywhere/errors#word-not-found",
+      "title": "Error documentation"
+    }
+  ]
 }
 ```
 
 #### Error Responses
-| Status Code | Error Code | Description | Example Cause |
-|-------------|------------|-------------|---------------|
-| 400 | INVALID_FORMAT | Incorrect word phrase format | "apple-mountain-sunset" |
-| 404 | WORD_NOT_FOUND | Word(s) not in wordlist | Typo or invalid word |
-| 400 | INVALID_LANGUAGE | Unsupported language | language = "zz" |
-| 429 | RATE_LIMIT_EXCEEDED | Too many requests | > 100 requests/min |
-| 500 | INTERNAL_ERROR | Server processing error | Decoding failure |
+All errors follow [RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807) format with `Content-Type: application/problem+json`.
+
+| Status Code | Problem Type | Title | Example Cause |
+|-------------|--------------|-------|---------------|
+| 400 | `invalid-format` | Invalid Format | "apple-mountain-sunset" (wrong separator) |
+| 400 | `invalid-word-count` | Invalid Word Count | 0 words or > 6 words |
+| 404 | `word-not-found` | Word Not Found | Typo or word not in wordlist |
+| 400 | `invalid-language` | Unsupported Language | lang = "zz" |
+| 400 | `invalid-urn` | Invalid URN Format | Malformed URN string |
+| 429 | `rate-limit-exceeded` | Rate Limit Exceeded | > 100 requests/min |
+| 500 | `internal-error` | Internal Server Error | Decoding failure |
+
+##### Response Headers
+```
+Content-Type: application/problem+json
+Cache-Control: no-cache
+```
 
 ---
 
