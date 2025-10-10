@@ -15,16 +15,12 @@
   #:use-module (saywhere geohash)
   #:use-module (saywhere wordlist)
   #:use-module (saywhere checksum)
-  #:export (encode-coordinates
-            decode-words
-            encode-result?
+  #:export (;; Hierarchical encoding/decoding
+            encode-hierarchical
+            decode-hierarchical
+            ;; Data structures
             decode-result?
-            make-encode-result
             make-decode-result
-            encode-result-phrase
-            encode-result-words
-            encode-result-coordinates
-            encode-result-precision
             decode-result-coordinates
             decode-result-bounds
             decode-result-precision
@@ -43,20 +39,11 @@
             bounds-alt-max))
 
 ;;; Data structures
-(define-record-type <encode-result>
-  (make-encode-result phrase words coordinates precision wordlist-version)
-  encode-result?
-  (phrase encode-result-phrase)
-  (words encode-result-words)
-  (coordinates encode-result-coordinates)
-  (precision encode-result-precision)
-  (wordlist-version encode-result-wordlist-version))
-
 (define-record-type <decode-result>
   (make-decode-result coordinates bounds precision wordlist-version)
   decode-result?
   (coordinates decode-result-coordinates)
-  (bounds decode-result-bounds)  
+  (bounds decode-result-bounds)
   (precision decode-result-precision)
   (wordlist-version decode-result-wordlist-version))
 
@@ -77,14 +64,6 @@
   (alt-min bounds-alt-min)
   (alt-max bounds-alt-max))
 
-;;; Constants
-(define *precision-map*
-  '(("HIGH" . 9)    ; 3m × 3m grid
-    ("MEDIUM" . 8)  ; 10m × 10m grid  
-    ("LOW" . 6)))   ; 100m × 100m grid
-
-(define *altitude-step* 3.0) ; meters per altitude unit
-
 ;;; Helper functions
 (define (validate-coordinates lat lon alt)
   "Validate input coordinates according to RFC"
@@ -95,163 +74,158 @@
   (unless (and (>= alt -30000) (<= alt 30000))
     (error "Altitude out of range: must be in range [-30000, 30000]" alt)))
 
-(define (quantize-altitude altitude)
-  "Quantize altitude to fixed-step increments"
-  (if (= altitude 0.0)
-      0
-      (round (/ altitude *altitude-step*))))
+;;; ============================================================
+;;; HIERARCHICAL ENCODING (RECOMMENDED - Section 5.1)
+;;; ============================================================
 
-(define (dequantize-altitude altitude-units)
-  "Convert altitude units back to meters"
-  (* altitude-units *altitude-step*))
+(define (geohash-chunk-to-word-index geohash position)
+  "Convert a 2-character geohash chunk at position to word index with parity.
 
-(define (hash-integer->word-indices hash-int wordlist-size)
-  "Extract 3 word indices from hash integer"
-  (let ((index1 (modulo hash-int wordlist-size))
-        (index2 (modulo (quotient hash-int wordlist-size) wordlist-size))
-        (index3 (modulo (quotient hash-int (* wordlist-size wordlist-size)) wordlist-size)))
-    (list index1 index2 index3)))
+  Each word encodes 2 geohash characters (10 bits) + 1 parity bit = 11 bits total.
+  This provides true prefix preservation for hierarchical phrases.
 
-(define (word-indices->hash-integer indices wordlist-size)
-  "Reconstruct hash integer from word indices"
-  (let ((index1 (first indices))
-        (index2 (second indices))
-        (index3 (third indices)))
-    (+ index1
-       (* index2 wordlist-size)
-       (* index3 wordlist-size wordlist-size))))
+  Args:
+    geohash: Full geohash string
+    position: Word position (0-indexed)
 
-;;; Main encoding function
-(define* (encode-coordinates latitude longitude 
-                           #:key (altitude 0.0) 
-                                 (precision "HIGH")
-                                 (wordlist (get-default-wordlist))
-                                 (version "1.0.0"))
-  "Encode geographic coordinates to SayWhere phrase"
+  Returns:
+    word-index: Integer 0-2047 for BIP-39 wordlist"
+  (let* ((chunk-start (* position 2))
+         (chunk-end (+ chunk-start 2))
+         (chunk (substring geohash chunk-start chunk-end))
+         (char1 (string-ref chunk 0))
+         (char2 (string-ref chunk 1))
+         (char1-index (base32-char->index char1))
+         (char2-index (base32-char->index char2)))
+    ;; Convert 2-char chunk to 10-bit value (0-1023)
+    (let ((chunk-value (+ (* char1-index 32) char2-index)))
+      ;; Add parity bit and return 11-bit word index
+      (compute-word-with-parity chunk-value))))
+
+(define* (encode-hierarchical latitude longitude
+                            #:key (max-precision 3)
+                                  (wordlist (get-default-wordlist))
+                                  (version "1.0.0"))
+  "Encode geographic coordinates to hierarchical SayWhere phrases.
+
+  This is the RECOMMENDED encoding method (RFC Section 5.1).
+  Returns a list of phrases with increasing precision.
+
+  Args:
+    latitude: -90.0 to 90.0
+    longitude: -180.0 to 180.0
+    max-precision: 1-5 words (default: 3)
+
+  Returns:
+    List of phrases: [\"word1\", \"word1.word2\", \"word1.word2.word3\", ...]"
   ;; Step 1: Validate input
-  (validate-coordinates latitude longitude altitude)
-  
-  (unless (assoc precision *precision-map*)
-    (error "Invalid precision level" precision))
-  
-  (unless (>= (vector-length (wordlist-words wordlist)) 1000)
-    (error "Invalid wordlist size: must contain at least 1000 words"))
-  
-  ;; Step 2: Determine geohash length
-  (let ((geohash-length (assoc-ref *precision-map* precision)))
-    
-    ;; Step 3: Generate geohash
-    (let ((geohash (geohash-encode latitude longitude geohash-length)))
-      
-      ;; Step 4: Convert geohash to integer
-      (let ((hash-integer (geohash->integer geohash)))
-        
-        ;; Step 5: Extract word indices
-        (let ((wordlist-size (vector-length (wordlist-words wordlist)))
-              (word-indices (hash-integer->word-indices hash-integer (vector-length (wordlist-words wordlist)))))
-          
-          ;; Step 6: Map indices to words
-          (let ((word1 (vector-ref (wordlist-words wordlist) (first word-indices)))
-                (word2 (vector-ref (wordlist-words wordlist) (second word-indices)))
-                (word3 (vector-ref (wordlist-words wordlist) (third word-indices))))
-            
-            ;; Step 7: Quantize altitude
-            (let ((altitude-units (quantize-altitude altitude)))
-              
-              ;; Step 8: Compute checksum word
-              (let ((checksum-word (compute-checksum word1 word2 word3 
-                                                   (wordlist-words wordlist) 
-                                                   version altitude-units)))
-                
-                ;; Step 9: Assemble final phrase
-                (let ((phrase (if (= altitude-units 0)
-                                 (format #f "~a.~a.~a.~a" word1 word2 word3 checksum-word)
-                                 (format #f "~a.~a.~a.~a.~a" word1 word2 word3 checksum-word altitude-units))))
-                  
-                  ;; Step 10: Return result
-                  (make-encode-result phrase
-                                    (list word1 word2 word3 checksum-word)
-                                    (make-coordinates latitude longitude altitude)
-                                    precision
-                                    version))))))))))
+  (validate-coordinates latitude longitude 0.0)
 
-;;; Main decoding function  
-(define* (decode-words phrase 
-                      #:key (wordlist (get-default-wordlist))
-                            (version "1.0.0"))
-  "Decode SayWhere phrase to geographic coordinates"
+  (unless (and (>= max-precision 1) (<= max-precision 5))
+    (error "max-precision must be 1-5" max-precision))
+
+  (unless (= (vector-length (wordlist-words wordlist)) 2048)
+    (error "Invalid wordlist size: must be BIP-39 compliant (2048 words)"))
+
+  ;; Step 2: Generate full geohash
+  (let ((geohash-chars (* max-precision 2))
+        (geohash (geohash-encode latitude longitude (* max-precision 2))))
+
+    ;; Step 3: Build hierarchical phrases
+    (let loop ((word-count 1) (phrases '()))
+      (if (> word-count max-precision)
+          (reverse phrases)
+          (let* ((geohash-prefix (substring geohash 0 (* word-count 2)))
+                 ;; Generate word indices for this precision level
+                 (word-indices (map (lambda (pos)
+                                     (geohash-chunk-to-word-index geohash pos))
+                                   (iota word-count)))
+                 ;; Map indices to words
+                 (words (map (lambda (idx)
+                              (vector-ref (wordlist-words wordlist) idx))
+                            word-indices))
+                 ;; Join with dots
+                 (phrase (string-join words ".")))
+            (loop (+ word-count 1) (cons phrase phrases)))))))
+
+;;; ============================================================
+;;; HIERARCHICAL DECODING (RECOMMENDED - Section 6.1)
+;;; ============================================================
+
+(define (word-index-to-geohash-chunk word-index)
+  "Decode a word index back to its 2-character geohash chunk.
+
+  Validates parity and extracts the 10-bit chunk value.
+
+  Args:
+    word-index: Integer 0-2047 from wordlist
+
+  Returns:
+    2-character geohash string"
+  ;; Validate parity
+  (unless (validate-word-parity word-index)
+    (error "Checksum validation failed for word index" word-index))
+
+  ;; Extract chunk value (10 bits)
+  (let ((chunk-value (extract-chunk-from-word-index word-index)))
+    ;; Convert to 2 base32 characters
+    (let ((char1-index (quotient chunk-value 32))
+          (char2-index (modulo chunk-value 32)))
+      (string (base32-index->char char1-index)
+              (base32-index->char char2-index)))))
+
+(define* (decode-hierarchical phrase
+                            #:key (wordlist (get-default-wordlist))
+                                  (version "1.0.0"))
+  "Decode hierarchical SayWhere phrase to geographic coordinates.
+
+  This is the RECOMMENDED decoding method (RFC Section 6.1).
+  Supports variable-length phrases (1-5 words).
+
+  Args:
+    phrase: \"word1.word2.word3...\" (variable length)
+
+  Returns:
+    decode-result with coordinates, bounds, and precision level"
   ;; Step 1: Parse phrase
-  (let ((parts (string-split phrase #\.)))
-    
-    (unless (or (= (length parts) 4) (= (length parts) 5))
-      (error "Invalid phrase format: must contain 4 or 5 dot-separated parts" phrase))
-    
-    (let ((word1 (first parts))
-          (word2 (second parts))
-          (word3 (third parts))
-          (checksum-word (fourth parts))
-          (altitude-units (if (= (length parts) 5)
-                             (string->number (fifth parts))
-                             0)))
-      
+  (let ((words (string-split phrase #\.)))
+
+    (let ((word-count (length words)))
+      (unless (and (>= word-count 1) (<= word-count 5))
+        (error "Invalid hierarchical phrase length: must be 1-5 words" word-count))
+
       ;; Step 2: Validate word format
       (for-each (lambda (word)
                   (unless (and (>= (string-length word) 3)
-                               (<= (string-length word) 15)
+                               (<= (string-length word) 8)
                                (string-every char-set:lower-case word))
                     (error "Invalid word format" word)))
-                (list word1 word2 word3 checksum-word))
-      
-      ;; Step 3: Verify checksum
-      (let ((expected-checksum (compute-checksum word1 word2 word3 
-                                                (wordlist-words wordlist)
-                                                version altitude-units)))
-        (unless (string=? checksum-word expected-checksum)
-          (error "Checksum validation failed" checksum-word expected-checksum)))
-      
-      ;; Step 4: Map words to indices
-      (let ((word-indices (map (lambda (word)
-                                (let ((index (wordlist-word->index wordlist word)))
-                                  (if index 
-                                      index
-                                      (error "Word not found in wordlist" word))))
-                              (list word1 word2 word3))))
-        
-        ;; Step 5: Reconstruct hash integer
-        (let ((wordlist-size (vector-length (wordlist-words wordlist)))
-              (hash-integer (word-indices->hash-integer word-indices (vector-length (wordlist-words wordlist)))))
-          
-          ;; Step 6: Determine geohash length from hash magnitude
-          (let ((geohash-length (cond
-                                 ((< hash-integer (expt 32 6)) 6)
-                                 ((< hash-integer (expt 32 8)) 8) 
-                                 (else 9))))
-            
-            ;; Step 7: Convert integer to geohash
-            (let ((geohash (integer->geohash hash-integer geohash-length)))
-              
-              ;; Step 8: Decode geohash to coordinates
-              (let ((geohash-result (geohash-decode geohash)))
-                
-                ;; Step 9: Calculate altitude
-                (let ((altitude (dequantize-altitude altitude-units)))
-                  
-                  ;; Step 10: Compute bounds
-                  (let ((lat-error (geohash-decode-result-lat-error geohash-result))
-                        (lon-error (geohash-decode-result-lon-error geohash-result))
-                        (lat (geohash-decode-result-latitude geohash-result))
-                        (lon (geohash-decode-result-longitude geohash-result)))
-                    
-                    (let ((bounds (make-bounds (- lat lat-error) (+ lat lat-error)
-                                             (- lon lon-error) (+ lon lon-error)
-                                             (- altitude (/ *altitude-step* 2))
-                                             (+ altitude (/ *altitude-step* 2)))))
-                      
-                      ;; Step 11: Return result
-                      (make-decode-result (make-coordinates lat lon altitude)
-                      bounds
-                      (cond
-                      ((= geohash-length 9) "HIGH")
-                      ((= geohash-length 8) "MEDIUM")
-                      (else "LOW"))
-                      version))))))))))))
+                words)
+
+      ;; Step 3: Decode each word with checksum validation
+      (let* ((word-indices (map (lambda (word)
+                                 (let ((index (wordlist-word->index wordlist word)))
+                                   (unless index
+                                     (error "Word not found in wordlist" word))
+                                   index))
+                               words))
+             ;; Step 4: Reconstruct geohash
+             (geohash-chunks (map word-index-to-geohash-chunk word-indices))
+             (geohash (string-concatenate geohash-chunks)))
+
+        ;; Step 5: Decode geohash to coordinates
+        (let ((geohash-result (geohash-decode geohash)))
+
+          ;; Step 6: Return result
+          (let ((lat (geohash-decode-result-latitude geohash-result))
+                (lon (geohash-decode-result-longitude geohash-result))
+                (lat-error (geohash-decode-result-lat-error geohash-result))
+                (lon-error (geohash-decode-result-lon-error geohash-result)))
+
+            (make-decode-result
+             (make-coordinates lat lon 0.0)
+             (make-bounds (- lat lat-error) (+ lat lat-error)
+                         (- lon lon-error) (+ lon lon-error)
+                         0.0 0.0)
+             word-count
+             version)))))))

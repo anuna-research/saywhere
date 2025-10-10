@@ -19,7 +19,10 @@
             geohash-decode-result-latitude
             geohash-decode-result-longitude
             geohash-decode-result-lat-error
-            geohash-decode-result-lon-error))
+            geohash-decode-result-lon-error
+            *base32-alphabet*
+            base32-char->index
+            base32-index->char))
 
 ;;; Data structures
 (define-record-type <geohash-decode-result>
@@ -36,6 +39,10 @@
 ;;; Helper functions
 (define (char->base32-index char)
   "Convert base32 character to its index"
+  (string-index *base32-alphabet* char))
+
+(define (base32-char->index char)
+  "Convert base32 character to its index (public API)"
   (string-index *base32-alphabet* char))
 
 (define (base32-index->char index)

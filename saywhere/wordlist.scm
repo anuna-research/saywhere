@@ -66,19 +66,19 @@
 (define (validate-wordlist wordlist)
   "Validate wordlist according to RFC requirements"
   (let ((words (wordlist-words wordlist)))
-    
-    ;; Check size (relaxed for development)
-    (unless (>= (vector-length words) 1000)
-      (error "Wordlist must contain at least 1000 words" (vector-length words)))
-    
+
+    ;; Check size - must be exactly 2048 for BIP-39 hierarchical mode
+    (unless (= (vector-length words) 2048)
+      (error "Wordlist must contain exactly 2048 words (BIP-39 standard)" (vector-length words)))
+
     ;; Check each word
     (vector-for-each (lambda (i word) (validate-word word)) words)
-    
+
     ;; Check for duplicates
     (let ((unique-words (delete-duplicates (vector->list words))))
       (unless (= (length unique-words) (vector-length words))
         (error "Wordlist contains duplicate words")))
-    
+
     #t))
 
 ;;; Simple JSON parsing for wordlist
@@ -116,11 +116,11 @@
 (define (load-wordlist filename)
   "Load wordlist from JSON file"
   (let ((words-list (parse-simple-json-wordlist filename)))
-    (unless (>= (length words-list) 1000)
-      (error "Invalid wordlist size - need at least 1000 words" (length words-list)))
-    
+    (unless (= (length words-list) 2048)
+      (error "Invalid wordlist size - must be exactly 2048 words (BIP-39 standard)" (length words-list)))
+
     (let ((words-vector (list->vector words-list)))
-      (let ((wordlist (make-wordlist "1.0.0" "en" "English wordlist for SayWhere" 
+      (let ((wordlist (make-wordlist "1.0.0" "en" "BIP-39 English wordlist for SayWhere"
                                    "2025-10-10" (length words-list) words-vector
                                    (create-word-index-map words-vector))))
         (validate-wordlist wordlist)
@@ -132,7 +132,7 @@
 (define (get-default-wordlist)
   "Get the default wordlist, loading it if necessary"
   (unless *default-wordlist*
-    (set! *default-wordlist* (load-wordlist "data/wordlist-en-v1.0.0.json")))
+    (set! *default-wordlist* (load-wordlist "data/bip39-english.json")))
   *default-wordlist*)
 
 (define (set-default-wordlist! wordlist)

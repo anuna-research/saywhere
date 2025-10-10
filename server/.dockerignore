@@ -1,0 +1,34 @@
+# Git files
+.git
+.gitignore
+
+# Documentation
+*.md
+README*
+LICENCE
+specs/
+docs/
+
+# Test files
+tests/
+test-*.scm
+
+# Build artifacts
+*.go
+*.log
+.cache/
+
+# Development files
+Makefile
+scripts/
+
+# Old/unused data files
+data/wordlist-en-v1.0.0-old.json
+data/wordlist-en-v1.1.0.json
+
+# Python and other language files not needed for server
+*.py
+expand_wordlist.py
+
+# Claude files
+.claude/

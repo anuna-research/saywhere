@@ -8,46 +8,57 @@
 
 (define-module (saywhere checksum)
   #:use-module (ice-9 format)
-  #:use-module (ice-9 binary-ports)
-  #:use-module (rnrs bytevectors)
-  #:export (compute-checksum
-            verify-checksum
-            sha256-string))
+  #:export (popcount
+            compute-word-with-parity
+            validate-word-parity
+            extract-chunk-from-word-index))
 
-;;; Simple SHA-256 implementation (placeholder - in production use proper crypto library)
-(define (sha256-string str)
-  "Simple hash function - placeholder for proper SHA-256"
-  ;; This is a simple hash for development - replace with proper SHA-256 in production
-  (let ((bytes (string->utf8 str)))
-    (let loop ((hash 2166136261) (i 0))
-      (if (>= i (bytevector-length bytes))
-          hash
-          (let ((byte (bytevector-u8-ref bytes i)))
-            (loop (logand #xffffffff 
-                         (* (logxor hash byte) 16777619))
-                  (+ i 1)))))))
+;;; Bit manipulation helpers
+(define (popcount n)
+  "Count the number of 1-bits in an integer (population count)"
+  (let loop ((num n) (count 0))
+    (if (= num 0)
+        count
+        (loop (quotient num 2)
+              (+ count (modulo num 2))))))
 
-;;; Checksum computation
-(define (compute-checksum word1 word2 word3 wordlist version altitude-units)
-  "Compute checksum word from input words, wordlist, version, and altitude"
-  ;; Step 1: Construct input string  
-  (let ((input-string (format #f "~a.~a.~a|v~a|alt~a" 
-                             word1 word2 word3 version altitude-units)))
-    
-    ;; Step 2: Compute hash (using simple hash for now)
-    (let ((hash-int (sha256-string input-string)))
-      
-      ;; Step 3: Map to word index
-      (let ((checksum-index (modulo hash-int (vector-length wordlist))))
-        
-        ;; Step 4: Return checksum word
-        (vector-ref wordlist checksum-index)))))
+;;; Per-word parity checksum (hierarchical mode)
+(define (compute-word-with-parity chunk-value)
+  "Encode a 10-bit geohash chunk into an 11-bit word index with parity.
 
-;;; Checksum validation
-(define (verify-checksum word1 word2 word3 checksum wordlist version altitude-units)
-  "Verify that checksum matches expected value"
-  (let ((expected (compute-checksum word1 word2 word3 wordlist version altitude-units)))
-    (if (string=? checksum expected)
-        #t
-        (error "Checksum mismatch" 
-               (format #f "Expected: ~a, Got: ~a" expected checksum)))))
+  Args:
+    chunk-value: Integer 0-1023 (10 bits of geohash data)
+
+  Returns:
+    word-index: Integer 0-2047 (11 bits: 10 data + 1 parity)"
+  ;; Calculate even parity bit
+  (let ((parity-bit (modulo (popcount chunk-value) 2)))
+    ;; Combine: (10-bit data << 1) | 1-bit parity
+    (logior (ash chunk-value 1) parity-bit)))
+
+(define (validate-word-parity word-index)
+  "Validate the parity checksum of a word.
+
+  Args:
+    word-index: Integer 0-2047 from wordlist lookup
+
+  Returns:
+    Boolean: #t if parity is valid, #f otherwise"
+  ;; Extract parity bit (LSB)
+  (let ((stored-parity (logand word-index 1)))
+    ;; Extract data bits
+    (let ((chunk-value (ash word-index -1)))
+      ;; Recalculate expected parity
+      (let ((expected-parity (modulo (popcount chunk-value) 2)))
+        (= stored-parity expected-parity)))))
+
+(define (extract-chunk-from-word-index word-index)
+  "Extract the 10-bit chunk value from an 11-bit word index.
+
+  Args:
+    word-index: Integer 0-2047 from wordlist
+
+  Returns:
+    chunk-value: Integer 0-1023 (10 bits)"
+  (ash word-index -1))
+
