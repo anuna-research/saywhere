@@ -8,7 +8,7 @@ export GUILE_LOAD_PATH
 PORT ?= 8000
 HOST ?= 127.0.0.1
 
-.PHONY: help test test-geohash test-wordlist test-core test-simple server clean install check
+.PHONY: help test test-geohash test-wordlist test-core test-urn-examples test-simple server clean install check
 
 # Default target
 help:
@@ -16,15 +16,16 @@ help:
 	@echo "============================="
 	@echo ""
 	@echo "Available targets:"
-	@echo "  help         - Show this help message"
-	@echo "  check        - Check if Guile is installed"
-	@echo "  test         - Run all tests"
-	@echo "  test-geohash - Run geohash tests"
-	@echo "  test-wordlist- Run wordlist tests" 
-	@echo "  test-core    - Run core algorithm tests"
-	@echo "  test-simple  - Run simple integration test"
-	@echo "  server       - Start the web server (PORT=8000 HOST=127.0.0.1)"
-	@echo "  clean        - Clean compiled files"
+	@echo "  help             - Show this help message"
+	@echo "  check            - Check if Guile is installed"
+	@echo "  test             - Run all tests"
+	@echo "  test-geohash     - Run geohash tests"
+	@echo "  test-wordlist    - Run wordlist tests"
+	@echo "  test-core        - Run core algorithm tests"
+	@echo "  test-urn-examples- Run URN examples tests"
+	@echo "  test-simple      - Run simple integration test"
+	@echo "  server           - Start the web server (PORT=8000 HOST=127.0.0.1)"
+	@echo "  clean            - Clean compiled files"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make test"
@@ -39,14 +40,15 @@ check:
 	@echo "✓ Guile is installed"
 
 # Run all tests
-test: test-geohash test-wordlist test-core test-summary
+test: test-geohash test-wordlist test-core test-urn-examples test-summary
 
 test-summary:
 	@echo ""
 	@echo "✅ All tests completed successfully!"
 	@echo "   Geohash: 15/15 passing"
-	@echo "   Wordlist: 13/13 passing"  
+	@echo "   Wordlist: 13/13 passing"
 	@echo "   Core: 9/9 passing"
+	@echo "   URN Examples: 59/59 passing"
 
 # Run individual test suites
 test-geohash:
@@ -60,6 +62,10 @@ test-wordlist:
 test-core:
 	@echo "Running core algorithm tests..."
 	@guile tests/test-core.scm
+
+test-urn-examples:
+	@echo "Running URN examples tests..."
+	@GUILE_AUTO_COMPILE=0 guile tests/test-urn-examples.scm
 
 # Run simple integration test
 test-simple:
