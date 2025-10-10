@@ -1196,48 +1196,195 @@ This preserves hierarchical properties while providing strong validation when ne
 
 ## 9. Altitude Support
 
-### 9.1 Quantization
+### 9.1 Design Philosophy
+
+SayWhere altitude components are expressed as **unitless integers** representing quantized steps. The step size is a **configuration parameter**, not part of the phrase itself.
+
+**Rationale**: Unitless values maintain:
+- **Phrase brevity**: `.20` vs `.60m` or `.20meters`
+- **Simplicity**: Consistent with horizontal coordinate abstraction
+- **Flexibility**: Applications can choose appropriate step sizes without breaking compatibility
+- **Voice-friendly**: Easier to communicate "twenty" than "twenty meters"
+
+### 9.2 Quantization
 
 Altitude MUST be quantized to fixed-step increments:
 
 ```
-altitude_step = 3.0  # meters (default)
+altitude_step = 3.0  # meters (configuration parameter, not in phrase)
 altitude_units = ROUND(altitude_meters / altitude_step)
 ```
 
-**Configurable Steps**:
-- Building floors: 3.0m (typical floor height)
-- Drone operations: 1.0m (precise vertical control)
-- Aircraft: 100.0m (flight levels)
+**Standard Step Configurations**:
 
-### 9.2 Range Limits
+| Use Case | Step Size | Example Input | Encoded Units | Notes |
+|----------|-----------|---------------|---------------|-------|
+| **Buildings** | 3.0m | 60.0m | `.20` | Typical floor height |
+| **Drones** | 1.0m | 60.0m | `.60` | Precise vertical control |
+| **Aircraft** | 100.0m | 6000.0m | `.60` | Flight levels (FL060) |
+| **Mining/Caves** | 5.0m | -50.0m | `.-10` | Underground operations |
+| **Parking** | 3.0m | -9.0m | `.-3` | Multi-level garages |
+
+**Critical**: The step size MUST be documented in application specifications and MUST remain consistent across encoding/decoding operations.
+
+### 9.3 Range Limits
 
 ```
-MIN_ALTITUDE_UNITS = -1000  # -3000m (underground)
-MAX_ALTITUDE_UNITS = 10000  # 30000m (aircraft)
+MIN_ALTITUDE_UNITS = -1000  # Lowest representable value
+MAX_ALTITUDE_UNITS = 10000  # Highest representable value
 ```
 
-### 9.3 Special Cases
+**Altitude Range by Step Size**:
+- 3.0m steps: -3000m to +30000m (Mariana Trench to above Everest)
+- 1.0m steps: -1000m to +10000m (typical drone range)
+- 100.0m steps: -100000m to +1000000m (theoretical only)
+
+### 9.4 Special Cases
 
 **Ground Level**:
 - `altitude = 0.0` meters
 - `altitude_units = 0`
 - Phrase: `word1.word2.word3.checksum` (no altitude suffix)
+- **Omission Rule**: Ground level phrases are shorter for common use case
 
 **Underground**:
 - Negative altitude values
-- Example: `-2` for basement level 2
+- Example: `.-2` for basement level 2 (with 3.0m steps = -6.0m)
+- Use cases: parking garages, subway stations, mines
 
 **High Altitude**:
 - Positive altitude values
-- Example: `3000` for 9000m aircraft altitude
+- Example: `.3000` for 9000m aircraft altitude (with 3.0m steps)
+- Example: `.60` for flight level 060 (6000m with 100.0m steps)
 
-### 9.4 Encoding Rules
+### 9.5 Encoding Rules
 
 1. IF `altitude_units == 0`, omit altitude from phrase
 2. IF `altitude_units != 0`, append `.{altitude_units}` to phrase
-3. Altitude MUST be included in checksum computation
-4. Different altitudes produce different checksum words
+3. Altitude MUST be included in checksum computation (legacy mode)
+4. Different altitudes produce different checksum words (legacy mode)
+5. Altitude suffix MUST be a signed integer: `["-"] 1*4DIGIT`
+
+### 9.6 Configuration Documentation Requirements
+
+Implementations and applications MUST clearly document their altitude step size. Recommended formats:
+
+**In API Documentation**:
+```
+SayWhere Encoder Configuration:
+  - Horizontal Precision: HIGH (3m × 3m grid)
+  - Altitude Step Size: 3.0 meters
+  - Altitude Range: -3000m to +30000m
+  - Wordlist Version: 1.0.0
+```
+
+**In Metadata/Headers**:
+```json
+{
+  "encoding": "saywhere-v1",
+  "altitude_step_meters": 3.0,
+  "wordlist_version": "1.0.0",
+  "phrase": "apple.mountain.sunset.verify.20"
+}
+```
+
+**In Application Help Text**:
+```
+Altitude values are encoded in 3-meter steps.
+Examples:
+  .20 = 60 meters (20 × 3m)
+  .-5 = -15 meters (basement level)
+  .100 = 300 meters
+```
+
+### 9.7 Use-Case Specific Extensions
+
+Applications MAY extend the SayWhere format for domain-specific altitude requirements while maintaining core compatibility.
+
+#### 9.7.1 Aviation Extension (EXPERIMENTAL)
+
+**Format**: `word1.word2.word3.checksum.FL{flight_level}`
+
+```
+# Standard: Flight level 350 (35,000 feet)
+"airport.runway.terminal.verify.FL350"
+
+# Equivalent to altitude_units = 350 with 100-foot steps
+```
+
+**Rationale**: Aviation industry uses standardized flight levels (FL).
+
+**Compatibility**:
+- Core SayWhere decoders treat `.FL350` as invalid altitude format
+- Aviation-aware decoders convert FL to meters: FL350 = 10,668m
+- Does not break hierarchy (remains legacy validated format)
+
+#### 9.7.2 Building Floor Extension (EXPERIMENTAL)
+
+**Format**: `word1.word2.word3.checksum.F{floor_number}`
+
+```
+# Building floor notation
+"downtown.office.lobby.verify.F12"    # 12th floor
+"downtown.office.lobby.verify.FB2"    # Basement level 2
+"downtown.office.lobby.verify.FG"     # Ground floor (alternative to omission)
+```
+
+**Rationale**: Natural for indoor navigation and building management.
+
+**Compatibility**:
+- Core SayWhere decoders treat `.F12` as invalid altitude format
+- Building-aware decoders convert to altitude_units with 3.0m steps
+- Application-specific: `.F12` might map to different heights in different buildings
+
+#### 9.7.3 Underwater Extension (EXPERIMENTAL)
+
+**Format**: `word1.word2.word3.checksum.D{depth_units}`
+
+```
+# Depth for marine/underwater applications
+"ocean.reef.coral.verify.D20"    # 20 depth units below surface
+"ocean.trench.deep.verify.D500"  # Deep underwater
+```
+
+**Rationale**: Underwater navigation uses depth (positive = deeper).
+
+**Compatibility**:
+- Core SayWhere decoders treat `.D20` as invalid altitude format
+- Marine applications convert D{n} to negative altitude: D20 = -20 units
+
+#### 9.7.4 Extension Guidelines
+
+Applications creating altitude extensions SHOULD:
+
+1. **Use distinct prefixes**: `FL`, `F`, `D`, etc. to avoid parsing ambiguity
+2. **Document clearly**: Specify conversion to standard altitude units
+3. **Fail gracefully**: Core decoders should reject extensions with clear error messages
+4. **Consider hierarchy**: Extensions break hierarchical mode (legacy only)
+5. **Provide conversion**: Offer utilities to convert between extensions and standard format
+
+**Anti-Pattern** (DO NOT DO):
+```
+# Embedding units in the phrase breaks the design
+"apple.mountain.sunset.verify.60m"     # ❌ Units in phrase
+"apple.mountain.sunset.verify.200ft"   # ❌ Mixed unit systems
+```
+
+**Recommended Pattern**:
+```
+# Units in configuration, not phrase
+encoder = SayWhere(altitude_step=1.0, altitude_unit="meters")
+phrase = encoder.encode(lat, lon, alt=60.0)
+# → "apple.mountain.sunset.verify.60"
+
+# Or use structured metadata
+{
+  "phrase": "apple.mountain.sunset.verify.20",
+  "altitude_step": 3.0,
+  "altitude_unit": "meters",
+  "altitude_value": 60.0
+}
+```
 
 ---
 
@@ -1256,38 +1403,63 @@ urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
 - `urn:saywhere` - Namespace identifier (fixed)
 - `{language}` - ISO 639-1 language code (2 lowercase letters)
 - `{word1}.{word2}.{word3}.{checksum}` - Word phrase
-- `{altitude}` - OPTIONAL signed integer altitude units
+- `{altitude}` - OPTIONAL signed integer altitude units (unitless, see Section 9.1)
 
-### 9.3 Examples
+**Note**: Altitude in URN format is always expressed as unitless integers. The step size is a decoder configuration parameter and MUST be documented separately.
+
+### 10.3 Examples
 
 ```
+# Ground level (no altitude suffix)
 urn:saywhere:en:apple.mountain.sunset.verify
+
+# With altitude: 20 units (= 60m with 3.0m steps, = 20m with 1.0m steps)
 urn:saywhere:en:apple.mountain.sunset.verify:20
+
+# Underground: -5 units (= -15m with 3.0m steps)
 urn:saywhere:en:apple.mountain.sunset.verify:-5
+
+# Spanish wordlist
 urn:saywhere:es:manzana.montana.atardecer.verificar
+
+# French wordlist with altitude
 urn:saywhere:fr:pomme.montagne.coucher.verifier:15
 ```
 
-### 9.4 Parsing Grammar (ABNF)
+**Interpretation Note**: The altitude value `20` means "20 steps" where the step size is defined by the application. Applications SHOULD provide metadata to interpret the altitude:
+
+```json
+{
+  "urn": "urn:saywhere:en:apple.mountain.sunset.verify:20",
+  "altitude_config": {
+    "step_size": 3.0,
+    "unit": "meters",
+    "actual_altitude": 60.0
+  }
+}
+```
+
+### 10.4 Parsing Grammar (ABNF)
 
 ```abnf
 saywhere-urn = "urn:saywhere:" language ":" words [":" altitude]
 language     = 2ALPHA
 words        = word "." word "." word "." word
 word         = 3*15ALPHA
-altitude     = ["-"] 1*4DIGIT
+altitude     = ["-"] 1*4DIGIT  ; Unitless integer (step size is configuration)
 
 ALPHA        = %x61-7A  ; lowercase a-z
 DIGIT        = %x30-39  ; 0-9
 ```
 
-### 9.5 Validation Rules
+### 10.5 Validation Rules
 
 1. Namespace MUST be exactly `urn:saywhere`
 2. Language MUST be 2 lowercase ASCII letters
 3. Each word MUST be 3-15 lowercase ASCII letters
 4. Exactly 4 words MUST be present
-5. Altitude MUST be integer in range [-9999, 9999]
+5. Altitude MUST be unitless integer in range [-9999, 9999]
+6. Altitude interpretation requires step size metadata (see Section 9.6)
 
 ---
 
@@ -1592,7 +1764,83 @@ FOR index, word IN wordlist:
 - Decoding returns grid center, not exact original coordinates
 - Altitude rounding follows standard rounding rules (0.5 rounds up)
 
-### 14.3 Language Support
+### 14.3 Altitude Configuration
+
+**Application-Specific Step Sizes**:
+
+```python
+# Building management application (3m steps for floors)
+building_encoder = SayWhere(
+    altitude_step=3.0,  # meters
+    precision="HIGH"
+)
+phrase = building_encoder.encode(40.7128, -74.0060, altitude=60.0)
+# → "apple.mountain.sunset.verify.20" (20 × 3m = 60m)
+
+# Drone navigation application (1m precision)
+drone_encoder = SayWhere(
+    altitude_step=1.0,  # meters
+    precision="HIGH"
+)
+phrase = drone_encoder.encode(40.7128, -74.0060, altitude=60.0)
+# → "apple.mountain.sunset.verify.60" (60 × 1m = 60m)
+
+# Aviation application (100m flight levels)
+aviation_encoder = SayWhere(
+    altitude_step=100.0,  # meters
+    precision="MEDIUM"
+)
+phrase = aviation_encoder.encode(40.7128, -74.0060, altitude=6000.0)
+# → "apple.mountain.sunset.verify.60" (60 × 100m = 6000m)
+```
+
+**Configuration Documentation**:
+
+Applications MUST document their altitude configuration in API responses:
+
+```python
+# Example API response with full configuration
+{
+    "phrase": "apple.mountain.sunset.verify.20",
+    "coordinates": {
+        "latitude": 40.7128,
+        "longitude": -74.0060,
+        "altitude": 60.0
+    },
+    "configuration": {
+        "altitude_step_meters": 3.0,
+        "altitude_range_meters": [-3000, 30000],
+        "precision": "HIGH",
+        "wordlist_version": "1.0.0"
+    },
+    "interpretation": {
+        "altitude_units": 20,
+        "altitude_meters": 60.0,
+        "altitude_description": "20 floor units (3m per floor)"
+    }
+}
+```
+
+**Cross-Application Conversion**:
+
+When interfacing between applications with different step sizes:
+
+```python
+def convert_altitude_units(units, from_step, to_step):
+    """Convert altitude units between different step sizes."""
+    meters = units * from_step
+    return round(meters / to_step)
+
+# Building (3m) to drone (1m) conversion
+building_units = 20  # 60m
+drone_units = convert_altitude_units(20, 3.0, 1.0)  # → 60
+
+# Aviation (100m) to building (3m) conversion
+aviation_units = 60  # 6000m
+building_units = convert_altitude_units(60, 100.0, 3.0)  # → 2000
+```
+
+### 14.4 Language Support
 
 **Multi-Language Implementation**:
 ```
@@ -1609,7 +1857,7 @@ phrase_es = encode(lat, lon, wordlist=wordlists["es"])
 # Same coordinates, different phrases
 ```
 
-### 14.4 Testing Requirements
+### 14.5 Testing Requirements
 
 Implementations MUST pass:
 1. All test vectors in Section 11
@@ -1617,8 +1865,9 @@ Implementations MUST pass:
 3. Checksum validation tests
 4. Error handling tests
 5. Boundary condition tests (poles, dateline, altitude extremes)
+6. Altitude quantization tests (different step sizes)
 
-### 14.5 Reference Implementation
+### 14.6 Reference Implementation
 
 A reference implementation in Python is available at:
 ```
