@@ -52,7 +52,7 @@
 ;;; Test precision levels
 (test-group "precision-levels"
   (test-error "invalid max-precision too high"
-    (encode-hierarchical 40.7128 -74.0060 #:max-precision 6))
+    (encode-hierarchical 40.7128 -74.0060 #:max-precision 7))
 
   (test-error "invalid max-precision too low"
     (encode-hierarchical 40.7128 -74.0060 #:max-precision 0)))
@@ -191,7 +191,7 @@
     (decode-hierarchical "not-a-valid-phrase-format"))
 
   (test-error "decode phrase with too many words"
-    (decode-hierarchical "word1.word2.word3.word4.word5.word6")))
+    (decode-hierarchical "word1.word2.word3.word4.word5.word6.word7")))
 
 ;;; Test roundtrip operations with precision analysis
 (test-group "roundtrip-precision-analysis"

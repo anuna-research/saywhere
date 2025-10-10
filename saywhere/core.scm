@@ -114,15 +114,15 @@
   Args:
     latitude: -90.0 to 90.0
     longitude: -180.0 to 180.0
-    max-precision: 1-5 words (default: 3)
+    max-precision: 1-6 words (default: 3)
 
   Returns:
     List of phrases: [\"word1\", \"word1.word2\", \"word1.word2.word3\", ...]"
   ;; Step 1: Validate input
   (validate-coordinates latitude longitude 0.0)
 
-  (unless (and (>= max-precision 1) (<= max-precision 5))
-    (error "max-precision must be 1-5" max-precision))
+  (unless (and (>= max-precision 1) (<= max-precision 6))
+    (error "max-precision must be 1-6" max-precision))
 
   (unless (= (vector-length (wordlist-words wordlist)) 2048)
     (error "Invalid wordlist size: must be BIP-39 compliant (2048 words)"))
@@ -180,7 +180,7 @@
   "Decode hierarchical SayWhere phrase to geographic coordinates.
 
   This is the RECOMMENDED decoding method (RFC Section 6.1).
-  Supports variable-length phrases (1-5 words).
+  Supports variable-length phrases (1-6 words).
 
   Args:
     phrase: \"word1.word2.word3...\" (variable length)
@@ -191,8 +191,8 @@
   (let ((words (string-split phrase #\.)))
 
     (let ((word-count (length words)))
-      (unless (and (>= word-count 1) (<= word-count 5))
-        (error "Invalid hierarchical phrase length: must be 1-5 words" word-count))
+      (unless (and (>= word-count 1) (<= word-count 6))
+        (error "Invalid hierarchical phrase length: must be 1-6 words" word-count))
 
       ;; Step 2: Validate word format
       (for-each (lambda (word)

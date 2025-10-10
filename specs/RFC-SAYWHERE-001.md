@@ -48,10 +48,10 @@ Geographic coordinates (latitude, longitude) are precise but difficult for human
 1. **Deterministic**: Same coordinates always produce identical word phrases
 2. **Reversible**: Word phrases can be decoded back to original coordinates
 3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
-4. **Error Detection**: Built-in checksum detects transcription errors
-5. **3D Support**: Optional altitude component for vertical positioning
+4. **Error Detection**: Per-word parity checksums detect transcription errors
+5. **3D Support**: Optional altitude component for vertical positioning (planned)
 6. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
-7. **Hierarchical**: Variable-length phrases with true prefix relationships ✨ **NEW**
+7. **Hierarchical**: Variable-length phrases (1-5 words) with true prefix relationships
 
 ### 1.3 Comparison to Existing Systems
 
@@ -111,64 +111,50 @@ Geographic coordinates (latitude, longitude) are precise but difficult for human
 
 ### 3.2 Format Specifications
 
-#### 3.2.1 Hierarchical Format (RECOMMENDED)
+#### 3.2.1 Hierarchical Format (CURRENT IMPLEMENTATION)
 
 **Hierarchical phrases maintain true prefix relationships:**
 
 ```
 apple                           # Region (~630km)
-apple.mountain                  # City (~20km) 
+apple.mountain                  # City (~156km)
 apple.mountain.sunset           # Neighborhood (~610m)
 apple.mountain.sunset.river     # Street (~19m)
-apple.mountain.sunset.river.valley  # Door (~3m)
+apple.mountain.sunset.river.valley  # Door (~5m)
 ```
 
 **Key Property**: Each shorter phrase represents an area containing all longer phrases with the same prefix.
 
-#### 3.2.2 Validated Format (Legacy)
+**Error Detection**: Each word contains a built-in parity bit (LSB) for single-word error detection.
 
-**Traditional 4-word format with checksum:**
-```
-word1.word2.word3.checksum[.altitude]
-```
+**Altitude Support**: Planned for future implementation (see Section 9.8).
 
-**Examples**:
-```
-apple.mountain.sunset.verify           # Ground level
-apple.mountain.sunset.verify.20        # 60m elevation (3m steps)
-apple.mountain.sunset.verify.-5        # -15m (basement)
-```
-
-**Note**: Checksums break prefix relationships but provide error detection.
-
-#### 3.2.3 Precision vs. Length Table
+#### 3.2.2 Precision vs. Length Table
 
 **Formula**: Precision is constrained by geohash spatial indexing, not wordlist combinations.
 
 | Words | Geohash Chars | Grid Dimensions | Avg Size | Use Case |
 |-------|---------------|-----------------|----------|----------|
 | 1 | 2 | 1,252km × 624km | ~900km | Country/Large Region |
-| 2 | 3 | 156km × 156km | ~156km | Metropolitan Area |
-| 3 | 4 | 39km × 19km | ~28km | City |
-| 4 | 5 | 4.9km × 4.9km | ~4.9km | Large District |
-| 5 | 6 | 1.2km × 609m | ~900m | Neighborhood |
-| 6 | 7 | 153m × 152m | ~153m | City Block |
-| 7 | 8 | 38m × 19m | ~27m | Building |
-| 8 | 9 | 4.8m × 4.8m | ~4.8m | Room/Door |
+| 2 | 4 | 39.1km × 19.5km | ~28km | City |
+| 3 | 6 | 1.2km × 609m | ~900m | Neighborhood |
+| 4 | 8 | 38.2m × 19m | ~27m | Building |
+| 5 | 10 | 1.2m × 59.5cm | ~90cm | Room/Precise Position |
+| 6 | 12 | 3.7cm × 1.9cm | ~2.7cm | Sub-Meter Precision |
 
 **Source**: [StackExchange GIS - Geohash Precision](https://gis.stackexchange.com/questions/115280/what-is-the-precision-of-geohash)
 
-**Key Insight**: The 10,000-word vocabulary provides **massive oversupply** of combinations compared to geohash's spatial grid. Multiple word combinations can map to the same spatial cell, which is acceptable for a human-memorable encoding system.
+**Key Insight**: The 2,048-word BIP-39 vocabulary provides **sufficient combinations** for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space of the 2048-word wordlist.
 
 ---
 
 ## 4. Wordlist Specification
 
-### 4.1 BIP-39 Wordlist (RECOMMENDED)
+### 4.1 BIP-39 Wordlist (REQUIRED)
 
-SayWhere uses the **BIP-39 mnemonic wordlist** as its standard wordlist for hierarchical encoding. This provides significant advantages:
+SayWhere uses the **BIP-39 mnemonic wordlist** as its standard wordlist. This provides significant advantages:
 
-- **Size**: 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 checksum bit
+- **Size**: Exactly 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 parity bit
 - **Battle-tested**: Used by millions in cryptocurrency wallets since 2013
 - **Multilingual**: Official wordlists in 9 languages
 - **Open source**: No licensing restrictions
@@ -245,8 +231,8 @@ Wordlist versions MUST follow semantic versioning (MAJOR.MINOR.PATCH):
 ```
 latitude:     float  # -90.0 to 90.0 (degrees)
 longitude:    float  # -180.0 to 180.0 (degrees)
-altitude:     float  # OPTIONAL, in meters (default: 0.0)
-max_precision: int   # 1-5 words (default: 3)
+altitude:     float  # OPTIONAL, in meters (planned - see Section 9.8)
+max_precision: int   # 1-6 words (default: 3)
 wordlist:     array  # Array of 2,048 words (BIP-39)
 ```
 
@@ -260,8 +246,8 @@ IF latitude < -90.0 OR latitude > 90.0:
 IF longitude < -180.0 OR longitude > 180.0:
     RAISE ERROR "Invalid longitude"
 
-IF max_precision < 1 OR max_precision > 5:
-    RAISE ERROR "max_precision must be 1-5"
+IF max_precision < 1 OR max_precision > 6:
+    RAISE ERROR "max_precision must be 1-6"
 
 IF length(wordlist) != 2048:
     RAISE ERROR "Invalid wordlist size (must be BIP-39 compliant: 2048 words)"
@@ -562,8 +548,8 @@ wordlist: array   # BIP-39 wordlist (2,048 words)
 words = split(phrase, ".")
 word_count = length(words)
 
-IF word_count < 1 OR word_count > 5:
-    RAISE ERROR "Invalid hierarchical phrase length (must be 1-5 words)"
+IF word_count < 1 OR word_count > 6:
+    RAISE ERROR "Invalid hierarchical phrase length (must be 1-6 words)"
 
 FOR each word IN words:
     IF NOT is_lowercase_alphabetic(word):
