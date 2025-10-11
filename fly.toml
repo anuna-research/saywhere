@@ -1,55 +1,44 @@
-# Fly.io configuration for SayWhere Server
+# fly.toml app configuration file generated for saywhere-server on 2025-10-11T10:53:08+11:00
+#
 # See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
 
-app = "saywhere-server"
-primary_region = "iad"  # Change to your preferred region (iad=US East, lhr=London, fra=Frankfurt, syd=Sydney)
+app = 'saywhere-server'
+primary_region = 'iad'
 
 [build]
-  dockerfile = "server/Dockerfile"
+  dockerfile = 'server/Dockerfile'
 
 [env]
-  PORT = "8080"
-  HOST = "0.0.0.0"
+  HOST = '0.0.0.0'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false  # Keep always running for API service
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
-  processes = ["app"]
+  processes = ['app']
 
-  # Health check configuration
   [http_service.concurrency]
-    type = "requests"
+    type = 'requests'
     hard_limit = 250
     soft_limit = 200
 
   [[http_service.checks]]
-    interval = "15s"
-    timeout = "5s"
-    grace_period = "10s"
-    method = "GET"
-    path = "/health"
-    protocol = "http"
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/health'
+    protocol = 'http'
 
-# Resource allocation
 [[vm]]
-  cpu_kind = "shared"
+  cpu_kind = 'shared'
   cpus = 1
   memory_mb = 256
 
-# Auto-scaling (optional - uncomment to enable)
-# [[services.http_checks]]
-#   interval = 10000
-#   grace_period = "5s"
-#   method = "get"
-#   path = "/health"
-#   protocol = "http"
-#   timeout = 2000
-#   tls_skip_verify = false
-
-# Metrics (optional)
-[metrics]
+[[metrics]]
   port = 9091
-  path = "/metrics"
+  path = '/metrics'

@@ -16,7 +16,7 @@ WORKDIR /app
 # Copy application files
 COPY saywhere/ ./saywhere/
 COPY server/ ./server/
-COPY data/wordlist-en-v1.0.0.json ./data/wordlist-en-v1.0.0.json
+COPY data/ ./data/
 
 # Pre-compile Guile modules for faster startup
 ENV GUILE_LOAD_PATH=/app
