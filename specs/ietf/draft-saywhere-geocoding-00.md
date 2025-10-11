@@ -16,7 +16,7 @@ kw:
 date: 2025-10-12
 author:
   - name: SayWhere Contributors
-    org: SayWhere Project
+    org: Anuna Research Pty Ltd
     email: contact@saywhere.org
     uri: https://codeberg.org/anuna/saywhere
 
