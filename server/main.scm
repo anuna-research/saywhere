@@ -22,9 +22,15 @@
 
 (let* ((options (getopt-long (command-line) option-spec))
        (help? (option-ref options 'help #f))
-       (port (string->number (option-ref options 'port "8000")))
-       (host (option-ref options 'host "127.0.0.1")))
-  
+       ;; Read from env vars first, then CLI args, then defaults
+       (env-port (getenv "PORT"))
+       (env-host (getenv "HOST"))
+       (port (string->number
+              (option-ref options 'port
+                         (or env-port "8000"))))
+       (host (option-ref options 'host
+                        (or env-host "127.0.0.1"))))
+
   (if help?
       (show-help)
       (start-server #:port port #:host host)))

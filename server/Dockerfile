@@ -45,14 +45,14 @@ COPY --from=builder --chown=saywhere:saywhere /app /app
 
 # Set environment variables
 ENV GUILE_LOAD_PATH=/app
-ENV PORT=8000
+ENV PORT=8080
 ENV HOST=0.0.0.0
 
 # Switch to non-root user
 USER saywhere
 
 # Expose default port
-EXPOSE 8000
+EXPOSE 8080
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
@@ -63,5 +63,5 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
                                (exit 0) \
                                (exit 1)))" || exit 1
 
-# Run the server
-CMD ["guile", "server/main.scm", "--host", "0.0.0.0", "--port", "8000"]
+# Run the server (reads HOST and PORT from environment variables)
+CMD ["guile", "server/main.scm"]
