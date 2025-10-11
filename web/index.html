@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SayWhere - Geocoding with Words</title>
+  <meta name="description" content="Convert geographic coordinates to memorable word phrases and back. Share locations using easy-to-remember words.">
+
+  <!-- Pico CSS -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+        integrity="sha384-6JY6NAGHPdEKAjlH/B/n3wHxvS9zS0+3LGaXKWXCQhWWJj/TMxoJLYZ4H4I+O1Gl"
+        crossorigin="anonymous">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin="anonymous" />
+
+  <!-- Custom styles -->
+  <style>
+    :root {
+      --pico-primary: #2563eb;
+      --pico-primary-hover: #1d4ed8;
+      --color-marker: #ef4444;
+      --font-family-mono: "SF Mono", Monaco, "Cascadia Code", "Courier New", monospace;
+    }
+
+    body {
+      padding: 0;
+      margin: 0;
+    }
+
+    header {
+      background: var(--pico-primary);
+      color: white;
+      padding: 1.5rem;
+      margin-bottom: 0;
+    }
+
+    header h1 {
+      margin: 0;
+      color: white;
+    }
+
+    header p {
+      margin: 0.5rem 0 0 0;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .container-fluid {
+      padding: 0;
+    }
+
+    .main-content {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      height: calc(100vh - 120px);
+      gap: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .main-content {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 400px;
+        height: auto;
+      }
+    }
+
+    .sidebar {
+      padding: 2rem;
+      overflow-y: auto;
+      border-right: 1px solid var(--pico-muted-border-color);
+      background: var(--pico-background-color);
+    }
+
+    @media (max-width: 1024px) {
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--pico-muted-border-color);
+      }
+    }
+
+    #map {
+      height: 100%;
+      min-height: 400px;
+    }
+
+    .phrase {
+      font-family: var(--font-family-mono);
+      font-size: 1.1rem;
+      display: block;
+      padding: 0.75rem;
+      background: var(--pico-code-background-color);
+      border-radius: var(--pico-border-radius);
+      margin: 0.5rem 0;
+      word-break: break-all;
+    }
+
+    #output {
+      margin-top: 2rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--pico-muted-border-color);
+    }
+
+    #output article {
+      margin-bottom: 1.5rem;
+    }
+
+    .copy-btn {
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    #error-display {
+      display: none;
+      color: var(--pico-del-color);
+      padding: 1rem;
+      background: rgba(239, 68, 68, 0.1);
+      border-radius: var(--pico-border-radius);
+      margin: 1rem 0;
+      border-left: 4px solid var(--pico-del-color);
+    }
+
+    details {
+      margin-top: 1rem;
+    }
+
+    dl {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.5rem 1rem;
+    }
+
+    dt {
+      font-weight: bold;
+    }
+
+    dd {
+      margin: 0;
+    }
+
+    footer {
+      background: var(--pico-card-background-color);
+      padding: 2rem;
+      text-align: center;
+      border-top: 1px solid var(--pico-muted-border-color);
+      margin-top: 2rem;
+    }
+
+    footer p {
+      margin: 0.5rem 0;
+      color: var(--pico-muted-color);
+    }
+
+    .button-group {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .button-group button {
+      flex: 1;
+      margin: 0;
+    }
+
+    /* Loading state for geolocation button */
+    button[disabled] {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Precision slider styling */
+    #precision-label {
+      font-weight: bold;
+      color: var(--pico-primary);
+      margin-top: 0.5rem;
+      display: block;
+    }
+
+    input[type="range"] {
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header role="banner">
+    <div class="container">
+      <h1>SayWhere</h1>
+      <p>Geocoding with Words - Convert coordinates to memorable phrases</p>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container-fluid">
+    <div class="main-content">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <!-- Error Display -->
+        <div id="error-display" role="alert" aria-live="polite"></div>
+
+        <!-- Input Section -->
+        <section>
+          <h2>Encode Coordinates</h2>
+          <form id="encode-form" onsubmit="return false;">
+            <label for="latitude">
+              Latitude
+              <input type="number" id="latitude" placeholder="40.7128" step="0.000001" min="-90" max="90">
+            </label>
+
+            <label for="longitude">
+              Longitude
+              <input type="number" id="longitude" placeholder="-74.0060" step="0.000001" min="-180" max="180">
+            </label>
+
+            <label for="precision">
+              Precision
+              <input type="range" id="precision" min="1" max="6" value="5" step="1">
+              <small id="precision-label">5 words - Door (~5m)</small>
+            </label>
+
+            <!-- Optional Altitude -->
+            <details id="altitude-details">
+              <summary>Add altitude (optional)</summary>
+              <label for="altitude">
+                Altitude (meters)
+                <input type="number" id="altitude" placeholder="0" step="3" value="0">
+                <small>0 = ground level, positive = above ground, negative = below ground</small>
+              </label>
+              <label for="altitude-step">
+                Step size (meters)
+                <select id="altitude-step">
+                  <option value="1">1m - Precise</option>
+                  <option value="3" selected>3m - Floors (default)</option>
+                  <option value="5">5m - Parking levels</option>
+                  <option value="100">100m - Flight levels</option>
+                </select>
+              </label>
+            </details>
+
+            <div class="button-group">
+              <button type="button" id="encode-btn">Encode</button>
+              <button type="button" id="use-location-btn" class="secondary">Use My Location</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Decode Section -->
+        <section style="margin-top: 2rem;">
+          <h2>Decode Phrase</h2>
+          <form id="decode-form" onsubmit="return false;">
+            <label for="phrase">
+              SayWhere Phrase
+              <input type="text" id="phrase" placeholder="word1.word2.word3" pattern="[a-z.]+" style="font-family: var(--font-family-mono);">
+              <small>Paste or type a phrase like: abandon.ability.able</small>
+            </label>
+
+            <div class="button-group">
+              <button type="button" id="decode-btn">Decode</button>
+              <button type="button" id="clear-btn" class="secondary outline">Clear</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Output Section -->
+        <section id="output" style="display: none;">
+          <h3>Results</h3>
+
+          <div id="phrases-list"></div>
+
+          <div id="coords-display"></div>
+        </section>
+
+        <!-- Help Section -->
+        <details style="margin-top: 2rem;">
+          <summary>Help & Information</summary>
+          <article>
+            <h4>How it works</h4>
+            <p>SayWhere converts geographic coordinates into memorable word phrases using the BIP-39 wordlist. Each phrase represents a location with varying precision:</p>
+            <ul>
+              <li><strong>1 word</strong>: Regional (~630km) - countries/regions</li>
+              <li><strong>2 words</strong>: Metro (~156km) - metro areas</li>
+              <li><strong>3 words</strong>: Neighborhood (~610m) - neighborhoods</li>
+              <li><strong>4 words</strong>: Street (~19m) - buildings</li>
+              <li><strong>5 words</strong>: Door (~5m) - entrances (recommended)</li>
+              <li><strong>6 words</strong>: Precise (~1.5m) - exact positions</li>
+            </ul>
+            <p><strong>Features:</strong></p>
+            <ul>
+              <li>Hierarchical phrases with true prefix relationships</li>
+              <li>Per-word error detection (parity checksums)</li>
+              <li>Privacy-preserving (all processing is client-side)</li>
+              <li>Shareable URLs for easy location sharing</li>
+            </ul>
+            <p><a href="https://github.com/saywhere/saywhere" target="_blank">View on GitHub</a></p>
+          </article>
+        </details>
+      </aside>
+
+      <!-- Map Panel -->
+      <div id="map" role="application" aria-label="Interactive map"></div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <p>&copy; 2025 SayWhere Contributors. Open source under GPL-3.0 license.</p>
+      <p><a href="https://github.com/saywhere/saywhere">GitHub</a> | <a href="https://github.com/saywhere/saywhere/blob/main/specs/RFC-SAYWHERE-001.md">RFC</a> | Privacy: All processing is client-side, no data leaves your browser.</p>
+    </div>
+  </footer>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+          crossorigin="anonymous"></script>
+
+  <!-- Application JS (ES6 modules) -->
+  <script type="module">
+    import { WordlistLoader } from './js/wordlist-loader.js';
+    import { SayWhereEncoder } from './js/saywhere-encoder.js';
+    import { SayWhereDecoder } from './js/saywhere-decoder.js';
+    import { MapController } from './js/map-controller.js';
+    import { Router } from './js/router.js';
+    import { UIController } from './js/ui-controller.js';
+
+    // Initialize application
+    async function initApp() {
+      try {
+        // Load wordlist
+        console.log('Loading wordlist...');
+        const wordlist = await WordlistLoader.load('/data/bip39-english.json');
+        console.log('Wordlist loaded:', wordlist.getMetadata());
+
+        // Create encoder and decoder
+        const encoder = new SayWhereEncoder(wordlist);
+        const decoder = new SayWhereDecoder(wordlist);
+
+        // Initialize map
+        const mapController = new MapController('map');
+        mapController.init();
+
+        // Initialize router
+        const router = new Router();
+        router.init();
+
+        // Initialize UI controller
+        const uiController = new UIController(encoder, decoder, mapController, router);
+        uiController.init();
+
+        console.log('SayWhere initialized successfully');
+
+      } catch (error) {
+        console.error('Initialization error:', error);
+        document.getElementById('error-display').textContent =
+          'Failed to initialize application: ' + error.message;
+        document.getElementById('error-display').style.display = 'block';
+      }
+    }
+
+    // Start application when DOM is ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>

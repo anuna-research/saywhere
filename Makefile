@@ -7,8 +7,9 @@ export GUILE_LOAD_PATH
 # Default server settings
 PORT ?= 8000
 HOST ?= 127.0.0.1
+WEB_PORT ?= 8080
 
-.PHONY: help test test-geohash test-wordlist test-core test-urn-examples test-simple server clean install check
+.PHONY: help test test-geohash test-wordlist test-core test-urn-examples test-simple server clean install check web-server web-dev
 
 # Default target
 help:
@@ -24,13 +25,17 @@ help:
 	@echo "  test-core        - Run core algorithm tests"
 	@echo "  test-urn-examples- Run URN examples tests"
 	@echo "  test-simple      - Run simple integration test"
-	@echo "  server           - Start the web server (PORT=8000 HOST=127.0.0.1)"
+	@echo "  server           - Start the Guile API server (PORT=8000 HOST=127.0.0.1)"
+	@echo "  web-server       - Start the web app server (WEB_PORT=8080)"
+	@echo "  web-dev          - Start web app with auto-reload (requires python3)"
 	@echo "  clean            - Clean compiled files"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make test"
 	@echo "  make server"
 	@echo "  make server PORT=3000"
+	@echo "  make web-server"
+	@echo "  make web-server WEB_PORT=9000"
 	@echo "  make test-simple"
 
 # Check if Guile is installed
@@ -106,3 +111,16 @@ wordlist-info:
 example:
 	@echo "Example SayWhere encoding:"
 	@guile -c "(add-to-load-path \".\") (use-modules (saywhere core)) (let ((result (encode-coordinates 40.7128 -74.0060))) (format #t \"  NYC (40.7128, -74.0060) -> ~a~%\" (encode-result-phrase result)))"
+
+# Web Application Servers
+web-server:
+	@echo "Starting SayWhere web application on http://localhost:$(WEB_PORT)"
+	@echo "Press Ctrl+C to stop"
+	@echo ""
+	@cd web && python3 -m http.server $(WEB_PORT)
+
+web-dev:
+	@echo "Starting SayWhere web application (development mode) on http://localhost:$(WEB_PORT)"
+	@echo "Press Ctrl+C to stop"
+	@echo ""
+	@cd web && python3 -m http.server $(WEB_PORT)

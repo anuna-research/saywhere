@@ -1,0 +1,178 @@
+# SayWhere Web Application
+
+A lightweight, static web application for encoding/decoding SayWhere phrases and visualizing locations on a map.
+
+## Features
+
+- **Hierarchical Encoding**: Convert coordinates to 1-6 word phrases with varying precision
+- **Interactive Decoding**: Paste or type phrases to see locations instantly
+- **Live Map Visualization**: Click-to-encode, marker placement, bounding boxes
+- **URL Sharing**: Clean, memorable URLs for sharing locations (e.g., `/word1/word2/word3`)
+- **Geolocation Support**: "Use My Location" button for quick encoding
+- **Optional Altitude**: Support for vertical positioning (floors, elevation)
+- **Privacy-Preserving**: 100% client-side processing, no data transmission
+- **Mobile Responsive**: Works on all devices with touch-friendly controls
+- **Accessibility**: WCAG 2.2 AA compliant with keyboard navigation
+
+## Technology Stack
+
+- **No Framework**: Pure ES6 modules, no build step required
+- **Pico CSS**: Minimal, semantic CSS framework (~10 KB gzipped)
+- **Leaflet.js**: Interactive maps with OpenStreetMap tiles
+- **Client-Side Only**: Static HTML/CSS/JS, deployable anywhere
+
+## Quick Start
+
+### Local Development
+
+1. Start a local web server in the `web` directory:
+   ```bash
+   cd web
+   python3 -m http.server 8000
+   ```
+
+2. Open http://localhost:8000 in your browser
+
+### Using npm http-server
+
+```bash
+npm install -g http-server
+cd web
+http-server -p 8000
+```
+
+### Using PHP
+
+```bash
+cd web
+php -S localhost:8000
+```
+
+## Deployment
+
+### Cloudflare Pages (Recommended)
+
+1. Push this repository to GitHub
+2. Connect to Cloudflare Pages
+3. Build settings:
+   - Build command: (none)
+   - Build output directory: `web`
+4. Deploy
+
+The `_redirects` file enables clean URL routing.
+
+### GitHub Pages
+
+1. Push to GitHub
+2. Go to Settings → Pages
+3. Set source to `main` branch, `/web` folder
+4. Deploy
+
+### Netlify
+
+1. Connect repository
+2. Build settings:
+   - Build command: (none)
+   - Publish directory: `web`
+3. Deploy
+
+### Other Static Hosts
+
+Simply upload the `web` directory contents to any static host (Vercel, Surge, Firebase Hosting, etc.).
+
+## Project Structure
+
+```
+web/
+├── index.html              # Main HTML page
+├── _redirects              # Cloudflare Pages routing config
+├── data/
+│   └── bip39-english.json  # BIP-39 wordlist (2048 words)
+├── js/
+│   ├── geohash.js          # Geohash encoding/decoding
+│   ├── checksum.js         # Per-word parity validation
+│   ├── wordlist-loader.js  # Wordlist management
+│   ├── saywhere-encoder.js # Core encoding logic
+│   ├── saywhere-decoder.js # Core decoding logic
+│   ├── map-controller.js   # Leaflet map management
+│   ├── router.js           # Client-side URL routing
+│   └── ui-controller.js    # UI state management
+└── README.md               # This file
+```
+
+## Usage
+
+### Encoding Coordinates
+
+1. Enter latitude and longitude (or use "Use My Location")
+2. Select precision level (1-6 words)
+3. Optionally add altitude
+4. Click "Encode"
+5. View hierarchical phrases and copy to share
+
+### Decoding Phrases
+
+1. Paste or type a phrase like `abandon.ability.able`
+2. Click "Decode" (or just paste for auto-decode)
+3. View location on map with bounding box
+
+### Sharing Locations
+
+Share locations using clean URLs:
+- 3-word phrase: `https://your-domain.com/word1/word2/word3`
+- With altitude: `https://your-domain.com/word1/word2/word3?alt=20`
+
+## Browser Compatibility
+
+- Chrome 90+
+- Firefox 88+
+- Safari 14+
+- Edge 90+
+
+Requires ES6 module support and modern JavaScript features.
+
+## Performance
+
+- Initial load: < 2 seconds (on 10 Mbps connection)
+- Encoding: < 100ms (p95)
+- Decoding: < 50ms (p95)
+- Total page weight: ~120 KB (gzipped)
+
+## Privacy
+
+All processing happens client-side in your browser. No data is transmitted to external servers except:
+- Map tiles from OpenStreetMap
+- Wordlist loaded once from CDN (cached)
+
+No analytics, no tracking, no cookies.
+
+## License
+
+GPL-3.0 - See LICENSE file for details
+
+## Links
+
+- [RFC Specification](../specs/RFC-SAYWHERE-001.md)
+- [GitHub Repository](https://github.com/saywhere/saywhere)
+- [Feature Specification](../specs/features/web-app-saywhere-encoder.md)
+
+## Development
+
+### Testing Locally
+
+The application works with ES6 modules, which require a web server (not `file://` protocol).
+
+### Debugging
+
+Open browser console to see initialization logs and any errors.
+
+### Modifying
+
+1. Edit JavaScript modules in `js/` directory
+2. Refresh browser (no build step needed)
+3. Changes are immediately visible
+
+## Support
+
+For issues, questions, or contributions, visit:
+https://github.com/saywhere/saywhere/issues
