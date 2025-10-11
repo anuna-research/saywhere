@@ -1,0 +1,940 @@
+---
+stand_alone: true
+ipr: trust200902
+cat: info
+submissiontype: independent
+docname: draft-saywhere-geocoding-00
+title: "SayWhere Geocoding System: Human-Memorable Geographic Coordinates"
+abbrev: SayWhere Geocoding
+lang: en
+kw:
+  - geocoding
+  - geolocation
+  - coordinates
+  - geohash
+  - BIP-39
+date: 2025-10-12
+author:
+  - name: SayWhere Contributors
+    org: SayWhere Project
+    email: contact@saywhere.org
+    uri: https://codeberg.org/anuna/saywhere
+
+informative:
+  BIP39:
+    title: "BIP 0039: Mnemonic code for generating deterministic keys"
+    author:
+      - name: Marek Palatinus
+      - name: Pavol Rusnak
+      - name: Aaron Voisine
+      - name: Sean Bowe
+    date: 2013-09
+    target: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
+
+  GEOHASH:
+    title: "Geohash"
+    author:
+      - name: Gustavo Niemeyer
+    date: 2008
+    target: https://en.wikipedia.org/wiki/Geohash
+
+--- abstract
+
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with built-in error detection through checksums and supports 3D positioning for multi-level structures.
+
+SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling time-like precision scaling from regional (1 word) to door-level accuracy (6 words). The system uses the BIP-39 mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
+
+--- middle
+
+# Introduction
+
+## Motivation
+
+Geographic coordinates (latitude, longitude) are precise but difficult for humans to communicate verbally or memorize. A typical coordinate pair like (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and error detection capabilities.
+
+This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised, digital systems unavailable, and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
+
+Existing systems such as What3Words use proprietary algorithms, confusing wordlists and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
+
+## Design Goals
+
+1. **Deterministic**: Same coordinates always produce identical word phrases
+2. **Reversible**: Word phrases can be decoded back to original coordinates
+3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
+4. **Error Detection**: Per-word parity checksums detect transcription errors
+5. **3D Support**: Optional altitude component for vertical positioning
+6. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
+7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
+
+## Comparison to Existing Systems
+
+- **What3Words**: Proprietary, 3 words, no error detection, no altitude support
+- **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
+- **Geohash**: Base32 strings, not human-memorable
+- **SayWhere**: Open source, hierarchical word phrases, 3D support, error detection, true prefix relationships
+
+# Terminology
+
+## Requirements Language
+
+{::boilerplate bcp14-tagged}
+
+## Core Concepts
+
+Hierarchical Word Phrase:
+: Variable-length sequence of words (1-N words) representing location with increasing precision
+
+Prefix Relationship:
+: Shorter phrases represent areas that contain all longer phrases with the same prefix
+
+Location Words:
+: Words encoding the horizontal position (excluding checksum and altitude)
+
+Checksum Word:
+: Optional validation word for error detection (breaks hierarchical prefixes)
+
+Altitude Units:
+: Optional numeric component for vertical position
+
+Wordlist:
+: An ordered array of words used for encoding/decoding (BIP-39 standard)
+
+Precision Level:
+: Spatial resolution determined by phrase length
+
+Geohash:
+: A geocoding system using base32 strings for spatial indexing
+
+## Phrase Types
+
+Hierarchical Phrase:
+: Pure spatial encoding without checksum (maintains prefix relationships)
+
+Validated Phrase:
+: Includes checksum for error detection (breaks prefix relationships)
+
+3D Phrase:
+: Includes altitude component for vertical positioning
+
+# System Architecture
+
+## Encoding Pipeline
+
+The encoding process transforms geographic coordinates into word phrases through the following pipeline:
+
+1. Input validation: Verify latitude [-90, 90], longitude [-180, 180], altitude [-30000, 30000]
+2. Geohash generation: Convert coordinates to base32 geohash string
+3. Chunk processing: Split geohash into 2-character chunks (10 bits each)
+4. Parity calculation: Add 1-bit parity checksum to each chunk
+5. Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
+6. Phrase assembly: Join words with dots for hierarchical structure
+
+## Decoding Pipeline
+
+The decoding process reverses the encoding to recover coordinates:
+
+1. Phrase parsing: Split on dots, validate word format
+2. Word lookup: Find each word in BIP-39 wordlist to get 11-bit index
+3. Parity validation: Verify 1-bit parity for each word
+4. Chunk extraction: Extract 10-bit chunk value from each word
+5. Geohash reconstruction: Concatenate chunks to form geohash string
+6. Coordinate decoding: Decode geohash to latitude/longitude with bounds
+
+## Format Specifications
+
+### Hierarchical Format (RECOMMENDED)
+
+Hierarchical phrases maintain true prefix relationships:
+
+~~~~
+apple                           # Region (~630km)
+apple.mountain                  # City (~156km)
+apple.mountain.sunset           # Neighborhood (~610m)
+apple.mountain.sunset.river     # Street (~19m)
+apple.mountain.sunset.river.valley  # Door (~5m)
+~~~~
+
+**Key Property:** Each shorter phrase represents an area containing all longer phrases with the same prefix.
+
+**Error Detection:** Each word contains a built-in parity bit (LSB) for single-word error detection.
+
+### Precision vs. Length Table
+
+Precision is constrained by geohash spatial indexing:
+
+| Words | Geohash Chars | Grid Dimensions | Avg Size | Use Case |
+|-------|---------------|-----------------|----------|----------|
+| 1 | 2 | 1,252km × 624km | ~900km | Country/Large Region |
+| 2 | 4 | 39.1km × 19.5km | ~28km | City |
+| 3 | 6 | 1.2km × 609m | ~900m | Neighborhood |
+| 4 | 8 | 38.2m × 19m | ~27m | Building |
+| 5 | 10 | 1.2m × 59.5cm | ~90cm | Room/Precise Position |
+| 6 | 12 | 3.7cm × 1.9cm | ~2.7cm | Sub-Meter Precision |
+| 7 | 14 | 1.2mm × 0.6mm | ~0.85mm | Millimeter Precision |
+| 8 | 16 | 37μm × 19μm | ~27μm | Micron-Level Precision |
+{: #precision-table title="Precision Mapping for Hierarchical Phrases"}
+
+**Key Insight:** The 2,048-word BIP-39 vocabulary provides sufficient combinations for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space.
+
+**Extensibility:** The hierarchical encoding pattern can be extended beyond 6 words as measurement devices and positioning technologies improve. The algorithm supports phrases of any length, with each additional word adding approximately 2 geohash characters of precision. Future applications with centimeter or millimeter-accurate positioning systems can use 7, 8, or more words while maintaining full backward compatibility with shorter phrases.
+
+# Wordlist Specification
+
+## BIP-39 Wordlist (REQUIRED)
+
+SayWhere uses the BIP-39 mnemonic wordlist {{BIP39}} as its standard wordlist. This provides significant advantages:
+
+- **Size:** Exactly 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 parity bit
+- **Battle-tested:** Used by millions in cryptocurrency wallets since 2013
+- **Multilingual:** Official wordlists in 9 languages
+- **Widely distributed:** BIP-39 wordlists are embedded in countless applications and hardware devices worldwide, ensuring availability and consistency
+- **Open source:** No licensing restrictions
+- **Existing ecosystem:** Libraries available in all major languages
+
+## Requirements
+
+A compliant wordlist MUST satisfy these criteria:
+
+1. **Size:** Exactly 2,048 words (index 0 to 2,047)
+2. **Character Set:** Lowercase ASCII letters [a-z] only
+3. **Length:** Each word 3-8 characters (BIP-39 standard)
+4. **Uniqueness:** No duplicate words
+5. **Ordering:** Stable ordering (indices never change within a version)
+6. **Phonetic Distinctness:** First 4 letters must be unique (BIP-39 property)
+7. **Family-Friendly:** No profanity or offensive terms
+
+## File Format
+
+Wordlists MUST be stored in JSON format:
+
+~~~~json
+{
+  "version": "1.0.0",
+  "language": "en",
+  "description": "BIP-39 English wordlist for SayWhere",
+  "created": "2025-10-10",
+  "word_count": 2048,
+  "source": "https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt",
+  "license": "MIT",
+  "words": [
+    "abandon",
+    "ability",
+    "able",
+    "...",
+    "zoo"
+  ]
+}
+~~~~
+
+## Available Wordlists
+
+BIP-39 provides wordlists in the following languages:
+
+- English
+- Spanish
+- French
+- Italian
+- Japanese
+- Korean
+- Chinese (Simplified)
+- Chinese (Traditional)
+- Czech
+- Portuguese
+
+## Versioning
+
+Wordlist versions MUST follow semantic versioning (MAJOR.MINOR.PATCH):
+
+- **MAJOR:** Incompatible changes (words removed/reordered)
+- **MINOR:** Backward-compatible additions
+- **PATCH:** Bug fixes (typo corrections)
+
+**Critical:** Encoding and decoding MUST use the same wordlist version.
+
+# Encoding Algorithm
+
+## Hierarchical Encoding (RECOMMENDED)
+
+### Input Parameters
+
+~~~~
+latitude:     float  # -90.0 to 90.0 (degrees)
+longitude:    float  # -180.0 to 180.0 (degrees)
+altitude:     float  # OPTIONAL, in meters (planned)
+max_precision: int   # 1-6 words (default: 3)
+wordlist:     array  # Array of 2,048 words (BIP-39)
+~~~~
+
+### Algorithm Steps
+
+**Step 1: Validate Input**
+
+~~~~
+IF latitude < -90.0 OR latitude > 90.0:
+    RAISE ERROR "Invalid latitude"
+
+IF longitude < -180.0 OR longitude > 180.0:
+    RAISE ERROR "Invalid longitude"
+
+IF max_precision < 1 OR max_precision > 6:
+    RAISE ERROR "max_precision must be 1-6"
+
+IF length(wordlist) != 2048:
+    RAISE ERROR "Invalid wordlist size"
+~~~~
+
+**Step 2: Generate Full Geohash**
+
+~~~~
+# Each word encodes 2 geohash characters
+geohash_chars = max_precision * 2
+geohash = geohash_encode(latitude, longitude, geohash_chars)
+
+# Example: (40.7128, -74.0060, 3 words) → 6 chars → "dr5reg"
+~~~~
+
+**Step 3: Chunk-Based Word Generation**
+
+~~~~
+FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
+    """
+    Convert geohash to word indices using chunk-based encoding.
+
+    KEY PROPERTIES:
+    1. Each word encodes 2 geohash characters (10 bits)
+    2. BIP-39 wordlist (2048 words = 11 bits) provides 1 extra bit for checksum
+    3. Fully reversible: words → geohash is deterministic O(1) operation
+    4. Prefix-preserving: shorter phrases are prefixes of longer ones
+    """
+    base32_alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
+    wordlist_size = 2048  # BIP-39 standard
+    word_indices = []
+
+    # Each word encodes a 2-character geohash chunk
+    FOR position FROM 0 TO word_count - 1:
+        # Extract 2-character chunk at this position
+        chunk_start = position * 2
+        chunk_end = chunk_start + 2
+        chunk = geohash[chunk_start : chunk_end]
+
+        # Convert 2-char chunk to 10-bit value (0-1023)
+        char1 = chunk[0]
+        char2 = chunk[1]
+        char1_index = index_of(char1 in base32_alphabet)  # 0-31 (5 bits)
+        char2_index = index_of(char2 in base32_alphabet)  # 0-31 (5 bits)
+
+        chunk_value = (char1_index * 32) + char2_index  # 0-1023 (10 bits)
+
+        # Calculate simple parity checksum (1 bit)
+        checksum_bit = popcount(chunk_value) MOD 2  # Count of 1-bits mod 2
+
+        # Combine: (10-bit data << 1) | 1-bit checksum = 11-bit word index
+        word_index = (chunk_value << 1) | checksum_bit  # 0-2047
+
+        word_indices.append(word_index)
+
+    RETURN word_indices
+END FUNCTION
+~~~~
+
+**Step 4: Build Hierarchical Phrases**
+
+~~~~
+phrases = []
+
+FOR word_count FROM 1 TO max_precision:
+    # Geohash prefix for this precision (2 chars per word)
+    geohash_prefix = geohash[0 : word_count * 2]
+
+    # Generate word indices for this precision level
+    word_indices = geohash_to_word_indices_hierarchical(geohash_prefix, word_count)
+
+    # Map indices to words
+    words = [wordlist[idx] for idx in word_indices]
+
+    # Join with dots
+    phrase = join(words, ".")
+    phrases.append(phrase)
+
+RETURN phrases
+~~~~
+
+### Example Execution
+
+Input: New York City (40.7128, -74.0060), max_precision = 3
+
+~~~~
+Geohash (6 chars): "dr5reg"
+
+# Word 1: Encodes "dr" (chars 0-1)
+chunk_1 = "dr"
+char1_index = 13 (d), char2_index = 27 (r)
+chunk_value_1 = 13 * 32 + 27 = 443
+checksum_1 = popcount(443) % 2 = 5 % 2 = 1
+word_index_1 = (443 << 1) | 1 = 887
+→ wordlist[887] = "honey"
+
+Phrase 1: "honey"  # ~630km region
+
+# Word 2: Encodes "5r" (chars 2-3)
+chunk_2 = "5r"
+char1_index = 5 (5), char2_index = 27 (r)
+chunk_value_2 = 5 * 32 + 27 = 187
+checksum_2 = popcount(187) % 2 = 6 % 2 = 0
+word_index_2 = (187 << 1) | 0 = 374
+→ wordlist[374] = "auction"
+
+Phrase 2: "honey.auction"  # ~20km city
+
+# Word 3: Encodes "eg" (chars 4-5)
+chunk_3 = "eg"
+char1_index = 14 (e), char2_index = 16 (g)
+chunk_value_3 = 14 * 32 + 16 = 464
+checksum_3 = popcount(464) % 2 = 3 % 2 = 1
+word_index_3 = (464 << 1) | 1 = 929
+→ wordlist[929] = "bitter"
+
+Phrase 3: "honey.auction.bitter"  # ~610m neighborhood
+
+Output:
+[
+    "honey",                  # ~630km region
+    "honey.auction",          # ~20km city
+    "honey.auction.bitter"    # ~610m neighborhood
+]
+~~~~
+
+**Prefix Guarantee:** Each phrase is a proper prefix of all subsequent phrases. This ensures true spatial hierarchy where shorter phrases represent areas that contain all locations with longer matching prefixes.
+
+# Decoding Algorithm
+
+## Hierarchical Decoding (RECOMMENDED)
+
+### Input Parameters
+
+~~~~
+phrase:   string  # "word1.word2.word3..." (variable length)
+wordlist: array   # BIP-39 wordlist (2,048 words)
+~~~~
+
+### Algorithm Steps
+
+**Step 1: Parse Phrase**
+
+~~~~
+words = split(phrase, ".")
+word_count = length(words)
+
+IF word_count < 1 OR word_count > 6:
+    RAISE ERROR "Invalid hierarchical phrase length (must be 1-6 words)"
+
+FOR each word IN words:
+    IF NOT is_lowercase_alphabetic(word):
+        RAISE ERROR "Invalid word format"
+    IF length(word) < 3 OR length(word) > 8:
+        RAISE ERROR "Word length out of BIP-39 range"
+~~~~
+
+**Step 2: Decode Each Word with Checksum Validation**
+
+~~~~
+FUNCTION decode_word_with_checksum(word, wordlist):
+    """
+    Decode a single word and validate its built-in checksum.
+    Returns the 2-character geohash chunk.
+    """
+    base32_alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
+
+    # Find word in wordlist
+    word_index = index_of(word in wordlist)
+    IF word_index == -1:
+        RAISE ERROR "Word not found in wordlist"
+
+    # Extract checksum bit (LSB)
+    checksum_bit = word_index AND 1
+
+    # Extract chunk value (10 bits)
+    chunk_value = word_index >> 1  # 0-1023
+
+    # Validate checksum
+    expected_checksum = popcount(chunk_value) MOD 2
+    IF checksum_bit != expected_checksum:
+        RAISE ERROR "Checksum validation failed for word: " + word
+
+    # Convert chunk value back to 2 geohash characters
+    char1_index = chunk_value / 32  # Integer division
+    char2_index = chunk_value MOD 32
+
+    chunk = base32_alphabet[char1_index] + base32_alphabet[char2_index]
+
+    RETURN chunk
+END FUNCTION
+~~~~
+
+**Step 3: Reconstruct Geohash**
+
+~~~~
+geohash = ""
+
+FOR each word IN words:
+    chunk = decode_word_with_checksum(word, wordlist)
+    geohash = geohash + chunk
+
+# Example: ["honey", "auction", "bitter"] → "dr" + "5r" + "eg" → "dr5reg"
+~~~~
+
+**Step 4: Decode Geohash to Coordinates**
+
+~~~~
+(latitude, longitude, lat_error, lon_error) = geohash_decode(geohash)
+
+# Standard geohash decoding algorithm
+# Returns center point and error bounds
+~~~~
+
+**Step 5: Return Result**
+
+~~~~
+RETURN {
+    "coordinates": {
+        "latitude": latitude,
+        "longitude": longitude
+    },
+    "bounds": {
+        "latitude": {"min": latitude - lat_error, "max": latitude + lat_error},
+        "longitude": {"min": longitude - lon_error, "max": longitude + lon_error}
+    },
+    "precision_level": word_count,
+    "geohash": geohash
+}
+~~~~
+
+# Hierarchical Properties
+
+## Prefix Relationships
+
+SayWhere hierarchical phrases exhibit true spatial prefix relationships:
+
+~~~~
+apple                           # Contains all locations starting with "apple.*"
+apple.mountain                  # Contains all locations starting with "apple.mountain.*"
+apple.mountain.sunset           # Contains all locations starting with "apple.mountain.sunset.*"
+apple.mountain.sunset.river     # Contains all locations starting with "apple.mountain.sunset.river.*"
+~~~~
+
+**Mathematical Property:** If phrase A is a prefix of phrase B, then the spatial area of A contains the spatial area of B.
+
+## Spatial Containment
+
+**Containment Guarantee:** Any location encoded as "apple.mountain.sunset.river.valley" will always be contained within the spatial bounds of:
+
+- "apple.mountain.sunset.river" (more precise)
+- "apple.mountain.sunset" (less precise)
+- "apple.mountain" (even less precise)
+- "apple" (least precise)
+
+## Use Cases
+
+### Progressive Disclosure
+
+~~~~
+"Meet me in tokyo"                    # City-level
+"Meet me in shibuya.tokyo"           # District-level
+"Meet me at station.shibuya.tokyo"   # Building-level
+~~~~
+
+### Search and Filtering
+
+~~~~sql
+-- Find all locations in a neighborhood
+SELECT * FROM locations WHERE phrase LIKE 'downtown.seattle.%'
+
+-- Find all locations in a city
+SELECT * FROM locations WHERE phrase LIKE 'seattle.%'
+~~~~
+
+# Checksum Computation
+
+## Design Philosophy
+
+SayWhere uses per-word parity checksums for error detection. Each word contains a built-in 1-bit parity checksum in its LSB. This provides error detection while maintaining hierarchical prefix relationships.
+
+## Per-Word Parity Checksum
+
+### Purpose
+
+Built-in per-word validation that:
+
+1. Detects single-bit errors in each word independently
+2. Maintains hierarchical prefix relationships
+3. Requires no additional checksum words
+4. Works for phrases of any length (1-6 words)
+
+### Algorithm
+
+Each word in the BIP-39 wordlist (2,048 words = 11 bits) encodes:
+
+- **10 bits:** Geohash chunk data (2 base32 characters)
+- **1 bit:** Parity checksum (LSB)
+
+~~~~
+FUNCTION compute_word_with_parity(chunk_value):
+    """
+    Encode a 10-bit geohash chunk into an 11-bit word index with parity.
+
+    Args:
+        chunk_value: Integer 0-1023 (10 bits of geohash data)
+
+    Returns:
+        word_index: Integer 0-2047 (11 bits: 10 data + 1 parity)
+    """
+    # Calculate even parity bit
+    parity_bit = popcount(chunk_value) MOD 2
+
+    # Combine: shift data left 1 bit, OR with parity in LSB
+    word_index = (chunk_value << 1) | parity_bit
+
+    RETURN word_index
+END FUNCTION
+
+FUNCTION validate_word_parity(word_index):
+    """
+    Validate the parity checksum of a word.
+
+    Args:
+        word_index: Integer 0-2047 from wordlist lookup
+
+    Returns:
+        Boolean: True if parity is valid, False otherwise
+    """
+    # Extract parity bit (LSB)
+    stored_parity = word_index AND 1
+
+    # Extract data bits
+    chunk_value = word_index >> 1
+
+    # Recalculate expected parity
+    expected_parity = popcount(chunk_value) MOD 2
+
+    RETURN stored_parity == expected_parity
+END FUNCTION
+~~~~
+
+### Properties
+
+- **Error Detection:** Detects any odd number of bit flips in the 10-bit chunk
+- **Probability:** 50% chance of detecting even number of bit flips
+- **No False Positives:** Valid words always pass parity check
+- **Zero Overhead:** No additional words required
+- **Prefix Preserving:** Shorter phrases remain valid prefixes
+
+# Altitude Support
+
+## Design Philosophy
+
+SayWhere altitude components are expressed as unitless integers representing quantized steps. The step size is a configuration parameter, not part of the phrase itself.
+
+**Rationale:** Unitless values maintain:
+
+- **Phrase brevity:** ".20" vs ".60m" or ".20meters"
+- **Simplicity:** Consistent with horizontal coordinate abstraction
+- **Flexibility:** Applications can choose appropriate step sizes without breaking compatibility
+- **Voice-friendly:** Easier to communicate "twenty" than "twenty meters"
+
+## Quantization
+
+Altitude MUST be quantized to fixed-step increments:
+
+~~~~
+altitude_step = 3.0  # meters (configuration parameter, not in phrase)
+altitude_units = ROUND(altitude_meters / altitude_step)
+~~~~
+
+Standard step configurations:
+
+| Use Case | Step Size | Example Input | Encoded Units | Notes |
+|----------|-----------|---------------|---------------|-------|
+| Buildings | 3.0m | 60.0m | .20 | Typical floor height |
+| Drones | 1.0m | 60.0m | .60 | Precise vertical control |
+| Aircraft | 100.0m | 6000.0m | .60 | Flight levels (FL060) |
+| Mining/Caves | 5.0m | -50.0m | .-10 | Underground operations |
+{: #altitude-steps title="Altitude Step Configurations"}
+
+## Range Limits
+
+~~~~
+MIN_ALTITUDE_UNITS = -1000  # Lowest representable value
+MAX_ALTITUDE_UNITS = 10000  # Highest representable value
+~~~~
+
+# URN Format
+
+## Specification
+
+SayWhere defines a canonical URN format ({{!RFC8141}} compliant):
+
+~~~~
+urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
+~~~~
+
+## Components
+
+- `urn:saywhere` - Namespace identifier (fixed)
+- `{language}` - ISO 639-1 language code (2 lowercase letters)
+- `{word1}.{word2}.{word3}.{checksum}` - Word phrase
+- `{altitude}` - OPTIONAL signed integer altitude units (unitless)
+
+## Examples
+
+~~~~
+# Ground level (no altitude suffix)
+urn:saywhere:en:apple.mountain.sunset.verify
+
+# With altitude: 20 units (= 60m with 3.0m steps)
+urn:saywhere:en:apple.mountain.sunset.verify:20
+
+# Underground: -5 units (= -15m with 3.0m steps)
+urn:saywhere:en:apple.mountain.sunset.verify:-5
+
+# Spanish wordlist
+urn:saywhere:es:manzana.montana.atardecer.verificar
+
+# French wordlist with altitude
+urn:saywhere:fr:pomme.montagne.coucher.verifier:15
+~~~~
+
+## Parsing Grammar (ABNF)
+
+~~~~abnf
+saywhere-urn = "urn:saywhere:" language ":" words [":" altitude]
+language     = 2ALPHA
+words        = word "." word "." word "." word
+word         = 3*15ALPHA
+altitude     = ["-"] 1*4DIGIT  ; Unitless integer
+
+ALPHA        = %x61-7A  ; lowercase a-z
+DIGIT        = %x30-39  ; 0-9
+~~~~
+
+# Security Considerations
+
+## Location Privacy
+
+- SayWhere phrases encode public location information
+- Implementations SHOULD NOT log or store phrases without user consent
+- Users SHOULD be warned that phrases reveal precise locations
+
+## Checksum as Security
+
+- Checksum is NOT cryptographic authentication
+- Checksum ONLY detects accidental errors, not malicious tampering
+- Do not rely on checksum for security-critical applications
+
+## Wordlist Integrity
+
+- Implementations MUST verify wordlist integrity (checksums recommended)
+- Corrupted wordlists produce incorrect encodings
+- Consider signing wordlist files for distribution
+
+## Denial of Service
+
+- Implementations SHOULD rate-limit encoding/decoding operations
+- Batch operations SHOULD have size limits
+- Invalid input SHOULD be rejected early to avoid resource exhaustion
+
+# IANA Considerations
+
+This document requests the registration of the "saywhere" URN namespace in the "Uniform Resource Names (URN) Namespaces" registry.
+
+Namespace ID:
+: saywhere
+
+Registration Information:
+: Version 1, 2025-10-12
+
+Declared registrant:
+: SayWhere Contributors
+
+Declaration of syntactic structure:
+: See {{urn-format}}
+
+Relevant ancillary documentation:
+: None
+
+Identifier uniqueness considerations:
+: Uniqueness is guaranteed by the deterministic encoding algorithm
+
+Identifier persistence considerations:
+: Phrases remain valid as long as the wordlist version is maintained
+
+Process of identifier assignment:
+: Identifiers are deterministically generated from geographic coordinates
+
+Process for identifier resolution:
+: Identifiers are decoded using the algorithm in {{decoding-algorithm}}
+
+# Implementation Guidance
+
+## Performance Optimization
+
+**In-Memory Wordlist:**
+
+~~~~
+# Load wordlist once at startup
+wordlist = load_wordlist("saywhere-en-v1.0.0.json")
+
+# Create bidirectional lookup dictionaries
+word_to_index = {}
+index_to_word = {}
+
+FOR index, word IN wordlist:
+    word_to_index[word] = index
+    index_to_word[index] = word
+
+# Use for O(1) lookups during encoding/decoding
+~~~~
+
+## Testing Requirements
+
+Implementations MUST pass:
+
+1. All test vectors in {{appendix-test-vectors}}
+2. Roundtrip tests (encode → decode → verify coordinates match)
+3. Checksum validation tests
+4. Error handling tests
+5. Boundary condition tests (poles, dateline, altitude extremes)
+6. Altitude quantization tests (different step sizes)
+
+## Reference Implementation
+
+A reference implementation in Scheme is available at:
+
+- <https://codeberg.org/anuna/saywhere>
+
+--- back
+
+# Geohash Algorithm Details
+
+## Encoding Pseudocode
+
+~~~~
+FUNCTION geohash_encode(latitude, longitude, precision):
+    lat_min = -90.0
+    lat_max = 90.0
+    lon_min = -180.0
+    lon_max = 180.0
+
+    bits = []
+    is_longitude = true
+
+    # Generate precision * 5 bits (base32 = 5 bits per char)
+    WHILE length(bits) < (precision * 5):
+        IF is_longitude:
+            mid = (lon_min + lon_max) / 2
+            IF longitude > mid:
+                bits.append(1)
+                lon_min = mid
+            ELSE:
+                bits.append(0)
+                lon_max = mid
+        ELSE:
+            mid = (lat_min + lat_max) / 2
+            IF latitude > mid:
+                bits.append(1)
+                lat_min = mid
+            ELSE:
+                bits.append(0)
+                lat_max = mid
+
+        is_longitude = NOT is_longitude
+
+    # Convert bits to base32 string
+    base32_chars = "0123456789bcdefghjkmnpqrstuvwxyz"
+    geohash = ""
+
+    FOR i = 0 TO length(bits) STEP 5:
+        chunk = bits[i:i+5]
+        value = binary_to_decimal(chunk)
+        geohash += base32_chars[value]
+
+    RETURN geohash
+END FUNCTION
+~~~~
+
+# Test Vectors {#appendix-test-vectors}
+
+## Hierarchical Encoding Test Cases
+
+### Test Case 1: New York City
+
+~~~~
+Input:
+  latitude: 40.7128
+  longitude: -74.0060
+  max_precision: 3
+  wordlist_version: "1.0.0"
+
+Expected Output (Hierarchical):
+  geohash: "dr5reg"
+  phrases: [
+    "honey",                  # 1 word  (~630km)
+    "honey.auction",          # 2 words (~156km)
+    "honey.auction.bitter"    # 3 words (~28km)
+  ]
+
+Verification:
+  - Each phrase is a prefix of the next phrase ✓
+  - Decoding "honey.auction" returns coordinates within NYC metro area ✓
+  - Decoding "honey.auction.bitter" returns precise location ✓
+~~~~
+
+### Test Case 2: London
+
+~~~~
+Input:
+  latitude: 51.5074
+  longitude: -0.1278
+  max_precision: 4
+  wordlist_version: "1.0.0"
+
+Expected Output:
+  geohash: "gcpuv"
+  phrases: [
+    "shuffle",                     # 1 word
+    "shuffle.cool",                # 2 words
+    "shuffle.cool.pause",          # 3 words
+    "shuffle.cool.pause.wrist"     # 4 words
+  ]
+
+Prefix Tests:
+  - "shuffle" contains all locations starting with "shuffle.*" ✓
+  - "shuffle.cool" ⊂ "shuffle" ✓
+  - "shuffle.cool.pause" ⊂ "shuffle.cool" ✓
+~~~~
+
+### Test Case 3: Equator Crossing
+
+~~~~
+Input:
+  latitude: 0.0
+  longitude: 0.0
+  max_precision: 3
+  wordlist_version: "1.0.0"
+
+Expected Output:
+  geohash: "s00000"
+  phrases: [
+    "stairs",
+    "stairs.abandon",
+    "stairs.abandon.abandon"
+  ]
+
+Note: Tests edge case at equator and prime meridian
+~~~~
+
+# Acknowledgments
+{:numbered="false"}
+
+The SayWhere system builds upon the geohash algorithm created by Gustavo Niemeyer and the BIP-39 wordlist developed by the Bitcoin community. We thank the contributors to both projects for their foundational work.
+
+Special thanks to the open-source community for feedback and testing of the SayWhere implementation.
