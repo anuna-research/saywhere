@@ -20,7 +20,52 @@ author:
     email: contact@saywhere.org
     uri: https://codeberg.org/anuna/saywhere
 
+normative:
+  RFC8141:
+    title: "Uniform Resource Names (URNs)"
+    author:
+      - name: P. Saint-Andre
+      - name: J. Klensin
+    date: 2017-04
+    seriesinfo:
+      RFC: 8141
+    target: https://www.rfc-editor.org/info/rfc8141
+
 informative:
+  RFC3552:
+    title: "Guidelines for Writing RFC Text on Security Considerations"
+    author:
+      - name: E. Rescorla
+      - name: B. Korver
+    date: 2003-07
+    seriesinfo:
+      RFC: 3552
+      BCP: 72
+    target: https://www.rfc-editor.org/info/rfc3552
+
+  RFC7258:
+    title: "Pervasive Monitoring Is an Attack"
+    author:
+      - name: S. Farrell
+      - name: H. Tschofenig
+    date: 2014-05
+    seriesinfo:
+      RFC: 7258
+      BCP: 188
+    target: https://www.rfc-editor.org/info/rfc7258
+
+  RFC8126:
+    title: "Guidelines for Writing an IANA Considerations Section in RFCs"
+    author:
+      - name: M. Cotton
+      - name: B. Leiba
+      - name: T. Narten
+    date: 2017-06
+    seriesinfo:
+      RFC: 8126
+      BCP: 26
+    target: https://www.rfc-editor.org/info/rfc8126
+
   BIP39:
     title: "BIP 0039: Mnemonic code for generating deterministic keys"
     author:
@@ -40,9 +85,7 @@ informative:
 
 --- abstract
 
-This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with built-in error detection through checksums and supports 3D positioning for multi-level structures.
-
-SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling time-like precision scaling from regional (1 word) to door-level accuracy (6 words). The system uses the BIP-39 mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with built-in error detection and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
 
 --- middle
 
@@ -54,7 +97,7 @@ Geographic coordinates (latitude, longitude) are precise but difficult for human
 
 This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised, digital systems unavailable, and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Existing systems such as What3Words use proprietary algorithms, confusing wordlists and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
+Existing systems such as What3Words use proprietary algorithms, confusing wordlists, facilitate pervasive monitoring and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
 
 ## Design Goals
 
@@ -406,7 +449,7 @@ Output:
 
 **Prefix Guarantee:** Each phrase is a proper prefix of all subsequent phrases. This ensures true spatial hierarchy where shorter phrases represent areas that contain all locations with longer matching prefixes.
 
-# Decoding Algorithm
+# Decoding Algorithm {#decoding-algorithm}
 
 ## Hierarchical Decoding (RECOMMENDED)
 
@@ -667,7 +710,7 @@ MIN_ALTITUDE_UNITS = -1000  # Lowest representable value
 MAX_ALTITUDE_UNITS = 10000  # Highest representable value
 ~~~~
 
-# URN Format
+# URN Format {#urn-format}
 
 ## Specification
 
@@ -718,33 +761,60 @@ DIGIT        = %x30-39  ; 0-9
 
 # Security Considerations
 
+This section follows the guidelines in {{RFC3552}} for security considerations in protocol specifications.
+
 ## Location Privacy
 
-- SayWhere phrases encode public location information
-- Implementations SHOULD NOT log or store phrases without user consent
-- Users SHOULD be warned that phrases reveal precise locations
+SayWhere phrases encode precise geographic locations and can reveal sensitive information about individuals' whereabouts. Privacy considerations include:
 
-## Checksum as Security
+- **Data Minimization**: Implementations SHOULD NOT log or store phrases without explicit user consent
+- **User Awareness**: Users SHOULD be warned that phrases reveal precise physical locations that persist over time
+- **Sharing Controls**: Applications SHOULD implement access controls before transmitting or displaying location phrases
+- **Hierarchical Disclosure**: Applications can leverage hierarchical phrases to enable progressive disclosure, sharing only the precision level necessary for the use case
+- **Pervasive Monitoring**: Per {{RFC7258}}, implementations should consider that location data transmission may be subject to pervasive monitoring attacks
 
-- Checksum is NOT cryptographic authentication
-- Checksum ONLY detects accidental errors, not malicious tampering
-- Do not rely on checksum for security-critical applications
+Location phrases shared in public forums, radio communications, or other non-confidential channels should be considered public information accessible to any party.
+
+## Checksum Limitations
+
+The per-word parity checksums provide error detection but not security:
+
+- **No Authentication**: Checksums do NOT provide cryptographic authentication or integrity protection
+- **Accidental Errors Only**: Checksums ONLY detect accidental transcription errors, not deliberate tampering
+- **Not Security Critical**: Do not rely on checksums for security-critical applications requiring authenticated location data
+- **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums for arbitrary locations
+
+Applications requiring authenticated location assertions should implement additional cryptographic signatures or message authentication codes.
 
 ## Wordlist Integrity
 
-- Implementations MUST verify wordlist integrity (checksums recommended)
-- Corrupted wordlists produce incorrect encodings
-- Consider signing wordlist files for distribution
+Implementations depend on wordlist consistency for correct operation:
+
+- **Verification Required**: Implementations MUST verify wordlist integrity using cryptographic checksums (SHA-256 or better recommended)
+- **Corruption Impact**: Corrupted or modified wordlists produce incorrect encodings that may place users in unintended or dangerous locations
+- **Supply Chain Security**: Consider signing wordlist files for distribution and verifying signatures before use
+- **Version Control**: Implementations should verify the wordlist version matches the expected version for the encoding/decoding operation
+
+A compromised wordlist could enable man-in-the-middle attacks where locations are systematically mistranslated.
 
 ## Denial of Service
 
-- Implementations SHOULD rate-limit encoding/decoding operations
-- Batch operations SHOULD have size limits
-- Invalid input SHOULD be rejected early to avoid resource exhaustion
+Implementations should protect against resource exhaustion:
+
+- **Rate Limiting**: Implementations SHOULD rate-limit encoding/decoding operations, particularly in network-facing services
+- **Batch Size Limits**: Batch operations SHOULD enforce maximum size limits to prevent memory exhaustion
+- **Early Validation**: Invalid input SHOULD be rejected early in processing to avoid expensive computation
+- **Geohash Precision**: Implementations should enforce reasonable maximum precision levels (e.g., 6-8 words) to prevent excessive computation
 
 # IANA Considerations
 
-This document requests the registration of the "saywhere" URN namespace in the "Uniform Resource Names (URN) Namespaces" registry.
+This section follows the guidelines in {{RFC8126}} for IANA considerations sections.
+
+This document requests the registration of the "saywhere" URN namespace in the "Uniform Resource Names (URN) Namespaces" registry, in accordance with the procedures defined in {{RFC8141}}.
+
+## URN Namespace Registration
+
+Per {{RFC8141}} Section 6, the following registration template is provided:
 
 Namespace ID:
 : saywhere
@@ -754,24 +824,39 @@ Registration Information:
 
 Declared registrant:
 : SayWhere Contributors
+: Anuna Research Pty Ltd
+: Email: contact@saywhere.org
+: URI: https://codeberg.org/anuna/saywhere
 
 Declaration of syntactic structure:
-: See {{urn-format}}
+: See Section 9 of this document
 
 Relevant ancillary documentation:
-: None
+: This document serves as the specification for the saywhere URN namespace
 
 Identifier uniqueness considerations:
-: Uniqueness is guaranteed by the deterministic encoding algorithm
+: Uniqueness is guaranteed by the deterministic encoding algorithm specified in this document. Each unique geographic coordinate (latitude, longitude, altitude) and wordlist language combination produces a unique URN.
 
 Identifier persistence considerations:
-: Phrases remain valid as long as the wordlist version is maintained
+: SayWhere URNs remain valid and decodable as long as the corresponding wordlist version is available. Wordlists follow semantic versioning and are maintained in public repositories for long-term availability.
 
 Process of identifier assignment:
-: Identifiers are deterministically generated from geographic coordinates
+: SayWhere URNs are not centrally assigned. Any party can generate a valid SayWhere URN by applying the deterministic encoding algorithm specified in this document to geographic coordinates.
 
 Process for identifier resolution:
-: Identifiers are decoded using the algorithm in {{decoding-algorithm}}
+: SayWhere URNs are decoded to geographic coordinates using the deterministic decoding algorithm specified in Section 7 of this document. Resolution requires access to the appropriate wordlist version.
+
+Rules for Lexical Equivalence:
+: Two SayWhere URNs are lexically equivalent if and only if they are identical after Unicode normalization (NFC) and case normalization (lowercase). The comparison is case-insensitive and performed on Unicode-normalized strings.
+
+Conformance with URN Syntax:
+: SayWhere URNs conform to the URN syntax specified in {{RFC8141}}. The syntax is formally defined using ABNF in Section 9 of this document.
+
+Validation mechanism:
+: Validation consists of: (1) syntax validation per the ABNF grammar, (2) verification that each word exists in the specified language wordlist, and (3) validation of per-word parity checksums as specified in Section 10.
+
+Scope:
+: Global
 
 # Implementation Guidance
 
@@ -807,9 +892,12 @@ Implementations MUST pass:
 
 ## Reference Implementation
 
-A reference implementation in Scheme is available at:
+A reference implementation in Scheme (Guile) is available for testing and validation purposes. This implementation is provided as an example and is not required for conformance:
 
-- <https://codeberg.org/anuna/saywhere>
+- Repository: <https://codeberg.org/anuna/saywhere>
+- License: Open source (see repository for details)
+
+Implementations in other languages that pass the test vectors in {{appendix-test-vectors}} are considered conformant.
 
 --- back
 
