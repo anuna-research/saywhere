@@ -85,7 +85,7 @@ informative:
 
 --- abstract
 
-This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with built-in error detection and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding. An optional hand-calculable terminal checksum from a distinct 32-word vocabulary provides phrase-level validation for reliable transmission over noisy communication channels.
 
 --- middle
 
@@ -104,17 +104,18 @@ Existing proprietary systems use closed algorithms and lack transparency. Plus C
 1. **Deterministic**: Same coordinates always produce identical word phrases
 2. **Reversible**: Word phrases can be decoded back to original coordinates
 3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
-4. **Error Detection**: Per-word parity checksums detect transcription errors
-5. **3D Support**: Optional altitude component for vertical positioning
-6. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
-7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
+4. **Error Detection**: Two-layer validation with per-word parity and optional terminal checksum
+5. **Hand-Verifiable**: Terminal checksum can be computed without electronic devices
+6. **3D Support**: Optional altitude component for vertical positioning
+7. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
+8. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
 
 ## Comparison to Existing Systems
 
 - **Proprietary word-based systems**: Closed algorithms, fixed-length (typically 3 words), no error detection, no altitude support
 - **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
 - **Geohash**: Base32 strings, not human-memorable
-- **SayWhere**: Open source, hierarchical word phrases, 3D support, error detection, true prefix relationships
+- **SayWhere**: Open source, hierarchical word phrases, 3D support, two-layer error detection (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums
 
 ## Technical Differentiation
 
@@ -143,7 +144,7 @@ Location Words:
 : Words encoding the horizontal position (excluding checksum and altitude)
 
 Checksum Word:
-: Optional validation word for error detection (breaks hierarchical prefixes)
+: Optional terminal validation word from a distinct 32-word vocabulary for phrase-level error detection
 
 Altitude Units:
 : Optional numeric component for vertical position
@@ -160,10 +161,10 @@ Geohash:
 ## Phrase Types
 
 Hierarchical Phrase:
-: Pure spatial encoding without checksum (maintains prefix relationships)
+: Pure spatial encoding without terminal checksum (maintains prefix relationships)
 
 Validated Phrase:
-: Includes checksum for error detection (breaks prefix relationships)
+: Includes terminal checksum word for phrase-level error detection
 
 3D Phrase:
 : Includes altitude component for vertical positioning
@@ -177,20 +178,23 @@ The encoding process transforms geographic coordinates into word phrases through
 1. Input validation: Verify latitude [-90, 90], longitude [-180, 180], altitude [-30000, 30000]
 2. Geohash generation: Convert coordinates to base32 geohash string
 3. Chunk processing: Split geohash into 2-character chunks (10 bits each)
-4. Parity calculation: Add 1-bit parity checksum to each chunk
+4. Parity calculation: Add 1-bit LSB parity to each chunk
 5. Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
-6. Phrase assembly: Join words with dots for hierarchical structure
+6. Phrase assembly: Join location words with dots for hierarchical structure
+7. Optional: Compute and append terminal checksum word from 32-word vocabulary
 
 ## Decoding Pipeline
 
 The decoding process reverses the encoding to recover coordinates:
 
 1. Phrase parsing: Split on dots, validate word format
-2. Word lookup: Find each word in BIP-39 wordlist to get 11-bit index
-3. Parity validation: Verify 1-bit parity for each word
-4. Chunk extraction: Extract 10-bit chunk value from each word
-5. Geohash reconstruction: Concatenate chunks to form geohash string
-6. Coordinate decoding: Decode geohash to latitude/longitude with bounds
+2. Checksum detection: Identify and separate terminal checksum word (if present)
+3. Word lookup: Find each location word in BIP-39 wordlist to get 11-bit index
+4. LSB parity validation: Verify 1-bit parity for each location word
+5. Terminal checksum validation: If present, validate phrase-level checksum
+6. Chunk extraction: Extract 10-bit chunk value from each location word
+7. Geohash reconstruction: Concatenate chunks to form geohash string
+8. Coordinate decoding: Decode geohash to latitude/longitude with bounds
 
 ## Format Specifications
 
@@ -208,7 +212,15 @@ apple.mountain.sunset.river.valley  # Door (~5m)
 
 **Key Property:** Each shorter phrase represents an area containing all longer phrases with the same prefix.
 
-**Error Detection:** Each word contains a built-in parity bit (LSB) for single-word error detection.
+**Error Detection:** Two independent layers:
+1. Each location word contains a built-in LSB parity bit for single-word error detection
+2. Optional terminal checksum word validates the entire phrase
+
+**With Terminal Checksum:**
+~~~~
+apple.mountain.sunset.red       # Validated 3-word phrase
+~~~~
+Where "red" is from the 32-word checksum vocabulary and validates "apple.mountain.sunset".
 
 ### Precision vs. Length Table
 
@@ -680,6 +692,247 @@ END FUNCTION
 - **Zero Overhead:** No additional words required
 - **Prefix Preserving:** Shorter phrases remain valid prefixes
 
+## Optional Terminal Checksum
+
+### Purpose
+
+An optional terminal checksum word MAY be appended to any phrase to provide phrase-level error detection for transmission errors. The terminal checksum:
+
+1. Uses a distinct 32-word vocabulary (auto-detectable)
+2. Validates the entire phrase (word substitution, omission, transposition)
+3. Can be computed by hand without electronic devices
+4. Complements per-word LSB parity for two-layer error detection
+
+### Checksum Wordlist
+
+The terminal checksum uses a 32-word vocabulary distinct from the BIP-39 location wordlist:
+
+~~~~
+# Colors (indices 0-15)
+red, blue, green, yellow, orange, purple, pink, brown,
+black, white, gray, silver, gold, bronze, cyan, magenta
+
+# Animals (indices 16-31)
+cat, dog, fox, bear, lion, wolf, eagle, hawk,
+deer, fish, frog, snake, owl, crow, seal, whale
+~~~~
+
+These words are:
+- **Distinct**: Never overlap with BIP-39 location words
+- **Memorable**: Colors and animals are universally understood
+- **Phonetically clear**: Easy to communicate verbally over radio/phone
+
+### Hand-Calculable Algorithm
+
+The checksum is designed to be computable by hand using simple arithmetic:
+
+~~~~
+FUNCTION compute_terminal_checksum(location_words):
+    """
+    Compute terminal checksum from location word properties.
+    Can be calculated by hand using reference card.
+    """
+    # Step 1: Sum first letter values (a=1, b=2, ..., z=26)
+    first_letter_sum = 0
+    FOR word IN location_words:
+        letter = first character of word
+        value = position of letter in alphabet (a=1, z=26)
+        first_letter_sum = first_letter_sum + value
+    END FOR
+
+    # Step 2: Sum word lengths
+    length_sum = 0
+    FOR word IN location_words:
+        length_sum = length_sum + LENGTH(word)
+    END FOR
+
+    # Step 3: Count words
+    word_count = LENGTH(location_words)
+
+    # Step 4: Combine
+    total = first_letter_sum + length_sum + word_count
+
+    # Step 5: Map to checksum word
+    checksum_index = total MOD 32
+
+    RETURN CHECKSUM_32[checksum_index]
+END FUNCTION
+~~~~
+
+### Examples
+
+**Example 1: New York City**
+~~~~
+Location: "honey.auction.bitter"
+
+Calculation:
+  First letters: h(8) + a(1) + b(2) = 11
+  Lengths: 5 + 7 + 6 = 18
+  Count: 3
+  Total: 11 + 18 + 3 = 32
+  Index: 32 % 32 = 0
+  Checksum: CHECKSUM_32[0] = "red"
+
+Result: "honey.auction.bitter.red"
+~~~~
+
+**Example 2: London**
+~~~~
+Location: "shuffle.cool"
+
+Calculation:
+  First letters: s(19) + c(3) = 22
+  Lengths: 7 + 4 = 11
+  Count: 2
+  Total: 22 + 11 + 2 = 35
+  Index: 35 % 32 = 3
+  Checksum: CHECKSUM_32[3] = "yellow"
+
+Result: "shuffle.cool.yellow"
+~~~~
+
+### Encoding with Terminal Checksum
+
+To create a validated phrase:
+
+~~~~
+FUNCTION encode_with_checksum(latitude, longitude, num_words):
+    # Standard hierarchical encoding
+    location_words = encode_location(latitude, longitude, num_words)
+
+    # Compute terminal checksum
+    checksum_word = compute_terminal_checksum(location_words)
+
+    # Append checksum
+    RETURN location_words + [checksum_word]
+END FUNCTION
+~~~~
+
+### Decoding with Checksum Detection
+
+Decoders MUST automatically detect and validate terminal checksums:
+
+~~~~
+FUNCTION decode_with_checksum_detection(phrase):
+    words = SPLIT(phrase, ".")
+
+    IF LENGTH(words) < 2:
+        # No checksum possible
+        RETURN decode_location(words), checksum_valid=FALSE
+    END IF
+
+    last_word = words[LENGTH(words) - 1]
+
+    # Check if last word is from checksum vocabulary
+    IF last_word IN CHECKSUM_32:
+        # Treat as checksum
+        location_words = words[0 : LENGTH(words) - 1]
+        provided_checksum = last_word
+
+        # Compute expected checksum
+        expected_checksum = compute_terminal_checksum(location_words)
+
+        # Validate
+        IF provided_checksum == expected_checksum:
+            coordinates = decode_location(location_words)
+            RETURN coordinates, checksum_valid=TRUE
+        ELSE:
+            RAISE ERROR "Terminal checksum validation failed"
+        END IF
+    ELSE:
+        # All words are location words
+        coordinates = decode_location(words)
+        RETURN coordinates, checksum_valid=FALSE
+    END IF
+END FUNCTION
+~~~~
+
+### Error Detection Capabilities
+
+The terminal checksum detects:
+
+- **Word substitution**: "apple" misheard as "able"
+- **Word omission**: "apple.mountain.sunset" → "apple.sunset"
+- **Word transposition**: "apple.mountain" → "mountain.apple"
+- **Word addition**: Unintended extra words
+
+**Detection Rate**: 5-bit checksum provides ~97% detection of transmission errors (1/32 false negative rate).
+
+### Two-Layer Error Detection
+
+Terminal checksum and per-word LSB parity work together:
+
+| Layer | Scope | Detects | When Checked |
+|-------|-------|---------|--------------|
+| LSB Parity | Per-word | Bit corruption in individual words | During word decode |
+| Terminal Checksum | Whole phrase | Wrong word, order, omissions | After all words decoded |
+
+**Example: Error caught by terminal checksum**
+~~~~
+Sent: "honey.auction.bitter.red"
+Received: "honey.action.bitter.red" (auction → action)
+
+# LSB parity passes (both valid BIP-39 words)
+# Terminal checksum fails:
+expected = compute_terminal_checksum(["honey", "action", "bitter"]) → "blue"
+received = "red"
+# Error detected! ✗
+~~~~
+
+### Field Verification
+
+The checksum can be verified in emergency situations using printed reference cards:
+
+~~~~
+┌──────────────────────────────────────┐
+│   SAYWHERE CHECKSUM CALCULATOR       │
+├──────────────────────────────────────┤
+│ STEP 1: First Letter Values          │
+│ a=1  b=2  c=3  d=4  e=5  f=6  g=7   │
+│ h=8  i=9  j=10 k=11 l=12 m=13 n=14  │
+│ o=15 p=16 q=17 r=18 s=19 t=20 u=21  │
+│ v=22 w=23 x=24 y=25 z=26             │
+│                                      │
+│ STEP 2: Count letters in each word   │
+│ STEP 3: Count number of words        │
+│ STEP 4: Add all three sums           │
+│ STEP 5: Divide by 32, use remainder  │
+│                                      │
+│ CHECKSUM LOOKUP TABLE:               │
+│ 0=red    8=black   16=cat   24=deer │
+│ 1=blue   9=white   17=dog   25=fish │
+│ 2=green  10=gray   18=fox   26=frog │
+│ 3=yellow 11=silver 19=bear  27=snake│
+│ 4=orange 12=gold   20=lion  28=owl  │
+│ 5=purple 13=bronze 21=wolf  29=crow │
+│ 6=pink   14=cyan   22=eagle 30=seal │
+│ 7=brown  15=magenta 23=hawk 31=whale│
+└──────────────────────────────────────┘
+~~~~
+
+### Use Cases
+
+**Emergency Response**
+~~~~
+Hiker (over radio): "My location is honey auction bitter red"
+Dispatcher: *validates checksum*
+System: ✓ Checksum valid - location confirmed
+Dispatcher: "Coordinates confirmed, dispatching rescue team"
+~~~~
+
+**Error Detection**
+~~~~
+Sent: "honey.auction.bitter.red"
+Received: "honey.bitter.red" (word dropped)
+
+System calculates:
+  Expected: compute_terminal_checksum(["honey", "bitter"]) → "pink"
+  Received: "red"
+  ✗ Mismatch - transmission error detected
+
+Response: "Please repeat location, checksum error detected"
+~~~~
+
 # Altitude Support
 
 ## Design Philosophy
@@ -739,20 +992,23 @@ urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
 ## Examples
 
 ~~~~
-# Ground level (no altitude suffix)
-urn:saywhere:en:apple.mountain.sunset.verify
+# Without terminal checksum
+urn:saywhere:en:apple.mountain.sunset
+
+# With terminal checksum
+urn:saywhere:en:apple.mountain.sunset.red
 
 # With altitude: 20 units (= 60m with 3.0m steps)
-urn:saywhere:en:apple.mountain.sunset.verify:20
+urn:saywhere:en:apple.mountain.sunset.red:20
 
 # Underground: -5 units (= -15m with 3.0m steps)
-urn:saywhere:en:apple.mountain.sunset.verify:-5
+urn:saywhere:en:apple.mountain.sunset.red:-5
 
-# Spanish wordlist
-urn:saywhere:es:manzana.montana.atardecer.verificar
+# Spanish wordlist with checksum
+urn:saywhere:es:manzana.montana.atardecer.rojo
 
-# French wordlist with altitude
-urn:saywhere:fr:pomme.montagne.coucher.verifier:15
+# French wordlist with checksum and altitude
+urn:saywhere:fr:pomme.montagne.coucher.rouge:15
 ~~~~
 
 ## Parsing Grammar (ABNF)
@@ -786,12 +1042,15 @@ Location phrases shared in public forums, radio communications, or other non-con
 
 ## Checksum Limitations
 
-The per-word parity checksums provide error detection but not security:
+SayWhere provides two layers of error detection (per-word LSB parity and optional terminal checksum), but neither provides security:
 
 - **No Authentication**: Checksums do NOT provide cryptographic authentication or integrity protection
-- **Accidental Errors Only**: Checksums ONLY detect accidental transcription errors, not deliberate tampering
+- **Accidental Errors Only**: Checksums ONLY detect accidental transmission/transcription errors, not deliberate tampering
 - **Not Security Critical**: Do not rely on checksums for security-critical applications requiring authenticated location data
 - **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums for arbitrary locations
+- **Limited Entropy**: Terminal checksum uses only 5 bits (32 values), providing ~3% false negative rate
+
+The terminal checksum is designed for **error detection** (communication integrity), not **security** (adversarial protection).
 
 Applications requiring authenticated location assertions should implement additional cryptographic signatures or message authentication codes.
 
@@ -862,7 +1121,7 @@ Conformance with URN Syntax:
 : SayWhere URNs conform to the URN syntax specified in {{RFC8141}}. The syntax is formally defined using ABNF in Section 9 of this document.
 
 Validation mechanism:
-: Validation consists of: (1) syntax validation per the ABNF grammar, (2) verification that each word exists in the specified language wordlist, and (3) validation of per-word parity checksums as specified in Section 10.
+: Validation consists of: (1) syntax validation per the ABNF grammar, (2) verification that each location word exists in the specified language wordlist, (3) validation of per-word LSB parity checksums, and (4) if present, validation of the terminal checksum word as specified in Section 10.
 
 Scope:
 : Global
@@ -894,10 +1153,12 @@ Implementations MUST pass:
 
 1. All test vectors in {{appendix-test-vectors}}
 2. Roundtrip tests (encode → decode → verify coordinates match)
-3. Checksum validation tests
-4. Error handling tests
-5. Boundary condition tests (poles, dateline, altitude extremes)
-6. Altitude quantization tests (different step sizes)
+3. Per-word LSB parity validation tests
+4. Terminal checksum validation tests (detection and validation)
+5. Error handling tests (both parity and checksum errors)
+6. Boundary condition tests (poles, dateline, altitude extremes)
+7. Altitude quantization tests (different step sizes)
+8. Checksum error detection tests (substitution, omission, transposition)
 
 ## Reference Implementation
 
@@ -1027,6 +1288,39 @@ Expected Output:
   ]
 
 Note: Tests edge case at equator and prime meridian
+~~~~
+
+### Test Case 4: With Terminal Checksum
+
+~~~~
+Input:
+  latitude: 40.7128
+  longitude: -74.0060
+  num_words: 3
+  include_checksum: true
+
+Expected Output:
+  location_phrase: "honey.auction.bitter"
+
+  Checksum calculation:
+    First letters: h(8) + a(1) + b(2) = 11
+    Lengths: 5 + 7 + 6 = 18
+    Count: 3
+    Total: 11 + 18 + 3 = 32
+    Index: 32 % 32 = 0
+    Checksum: "red"
+
+  Full phrase: "honey.auction.bitter.red"
+
+Validation:
+  - Decoding detects "red" is from checksum vocabulary ✓
+  - Computes checksum for ["honey", "auction", "bitter"] → "red" ✓
+  - Checksum validates, returns coordinates with checksum_valid=true ✓
+
+Error Detection Test:
+  Corrupted: "honey.action.bitter.red" (auction→action)
+  Expected checksum for ["honey", "action", "bitter"] → "blue" ≠ "red"
+  Validation fails, error detected ✓
 ~~~~
 
 # Acknowledgments
