@@ -673,6 +673,86 @@
                       (access-control-max-age . 86400)))
           ""))
 
+(define (handle-info-page request)
+  "Handle catch-all routes with informative HTML page"
+  (let* ((path (uri-path (request-uri request)))
+         (html (string-append
+                "<!DOCTYPE html>\n"
+                "<html lang=\"en\">\n"
+                "<head>\n"
+                "  <meta charset=\"UTF-8\">\n"
+                "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+                "  <title>SayWhere API</title>\n"
+                "  <style>\n"
+                "    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #333; }\n"
+                "    h1 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }\n"
+                "    h2 { color: #34495e; margin-top: 30px; }\n"
+                "    .info { background: #ecf0f1; padding: 15px; border-radius: 5px; margin: 20px 0; }\n"
+                "    .endpoint { background: #fff; border-left: 4px solid #3498db; padding: 10px 15px; margin: 10px 0; }\n"
+                "    .method { display: inline-block; background: #3498db; color: white; padding: 2px 8px; border-radius: 3px; font-size: 0.85em; font-weight: bold; }\n"
+                "    .path { font-family: 'Courier New', monospace; color: #e74c3c; }\n"
+                "    .example { font-family: 'Courier New', monospace; color: #27ae60; font-size: 0.9em; }\n"
+                "    a { color: #3498db; text-decoration: none; }\n"
+                "    a:hover { text-decoration: underline; }\n"
+                "  </style>\n"
+                "</head>\n"
+                "<body>\n"
+                "  <h1>SayWhere API v" *api-version* "</h1>\n"
+                "  <p>Geographic coordinate to memorable word phrase conversion service</p>\n"
+                "  \n"
+                "  <div class=\"info\">\n"
+                "    <strong>Requested Path:</strong> <span class=\"path\">" path "</span><br>\n"
+                "    <strong>Message:</strong> This path is not part of the API. Please use the API root endpoint for available operations.\n"
+                "  </div>\n"
+                "  \n"
+                "  <h2>Available Endpoints</h2>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">GET</span> <span class=\"path\">/api/v1/saywhere/</span><br>\n"
+                "    <small>API discovery and documentation</small>\n"
+                "  </div>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">GET</span> <span class=\"path\">/api/v1/saywhere/encode</span><br>\n"
+                "    <small>Convert coordinates to word phrase</small><br>\n"
+                "    <span class=\"example\">Example: <a href=\"/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060\">/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060</a></span>\n"
+                "  </div>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">GET</span> <span class=\"path\">/api/v1/saywhere/decode</span><br>\n"
+                "    <small>Convert word phrase to coordinates</small><br>\n"
+                "    <span class=\"example\">Example: <a href=\"/api/v1/saywhere/decode?words=grape.column.hip\">/api/v1/saywhere/decode?words=grape.column.hip</a></span>\n"
+                "  </div>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">POST</span> <span class=\"path\">/api/v1/saywhere/batch</span><br>\n"
+                "    <small>Process multiple encode/decode operations</small>\n"
+                "  </div>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">GET</span> <span class=\"path\">/api/v1/saywhere/wordlist</span><br>\n"
+                "    <small>Get wordlist metadata</small>\n"
+                "  </div>\n"
+                "  \n"
+                "  <div class=\"endpoint\">\n"
+                "    <span class=\"method\">GET</span> <span class=\"path\">/health</span><br>\n"
+                "    <small>Health check endpoint</small>\n"
+                "  </div>\n"
+                "  \n"
+                "  <h2>Quick Links</h2>\n"
+                "  <ul>\n"
+                "    <li><a href=\"/api/v1/saywhere/\">API Root - Start here</a></li>\n"
+                "    <li><a href=\"/health\">Health Check</a></li>\n"
+                "  </ul>\n"
+                "</body>\n"
+                "</html>\n")))
+    (values
+     (build-response
+      #:code 200
+      #:headers '((content-type . (text/html))
+                  (cache-control . (public (max-age . 3600)))))
+     html)))
+
 ;;; ============================================================
 ;;; Main Request Handler
 ;;; ============================================================
@@ -730,14 +810,9 @@
               (build-response #:code 200 #:headers '((content-type . (application/json))))
               (scm->json-string '(("status" . "ok")))))
 
-            ;; Not found
+            ;; Catch-all info page
             (_
-             (problem-details
-              #:type "https://api.example.com/problems/not-found"
-              #:title "Not Found"
-              #:status 404
-              #:detail "The requested resource was not found"
-              #:instance path)))))))
+             (handle-info-page request)))))))
 
 ;;; ============================================================
 ;;; Server Startup
