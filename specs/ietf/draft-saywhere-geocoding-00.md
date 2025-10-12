@@ -97,7 +97,7 @@ Geographic coordinates (latitude, longitude) are precise but difficult for human
 
 This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised, digital systems unavailable, and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Existing systems such as What3Words use proprietary algorithms, confusing wordlists, facilitate pervasive monitoring and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
+Existing proprietary systems use closed algorithms and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
 
 ## Design Goals
 
@@ -111,10 +111,19 @@ Existing systems such as What3Words use proprietary algorithms, confusing wordli
 
 ## Comparison to Existing Systems
 
-- **What3Words**: Proprietary, 3 words, no error detection, no altitude support
+- **Proprietary word-based systems**: Closed algorithms, fixed-length (typically 3 words), no error detection, no altitude support
 - **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
 - **Geohash**: Base32 strings, not human-memorable
 - **SayWhere**: Open source, hierarchical word phrases, 3D support, error detection, true prefix relationships
+
+## Technical Differentiation
+
+SayWhere is built upon established open technologies as prior art:
+
+- **Geohash** (Niemeyer, 2008): Spatial indexing system using base-32 strings
+- **BIP-39** (Palatinus et al., 2013): Mnemonic wordlist standard with 2,048 words
+
+SayWhere combines geohash spatial indexing with BIP-39 word encoding to create hierarchical variable-length phrases. This differs from fixed-length proprietary systems that use cell-based integer decomposition approaches. The use of geohash as the intermediate representation (rather than proprietary integer encoding) and the hierarchical prefix relationships are key distinguishing features.
 
 # Terminology
 
