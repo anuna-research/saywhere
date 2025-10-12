@@ -55,7 +55,7 @@ Geographic coordinates (latitude, longitude) are precise but difficult for human
 
 ### 1.3 Comparison to Existing Systems
 
-- **What3Words**: Proprietary, 3 words, no error detection, no altitude support
+- **Proprietary geolocation encoding systems**: Closed-source, typically 3 words, often lack error detection and altitude support
 - **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
 - **Geohash**: Base32 strings, not human-memorable
 - **SayWhere**: Open source, hierarchical word phrases, 3D support, error detection, true prefix relationships

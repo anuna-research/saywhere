@@ -18,14 +18,14 @@ We need to design a deterministic, open-source algorithm that converts geographi
 
 ### Existing Solutions Analysis
 
-#### What3Words (Proprietary)
-- **Approach**: 3-meter grid cells, each assigned a unique 3-word phrase
-- **Coverage**: 57 trillion 3m × 3m squares on Earth
-- **Word Count**: ~40,000 words per language
-- **Criticisms** (per Andrew Steele's analysis):
-  - Proprietary algorithm (not transparent)
-  - Similar-sounding words placed near each other (confusing)
-  - No error detection mechanism
+#### Proprietary Geolocation Encoding Systems
+- **Approach**: Typically 3-meter grid cells, each assigned a unique 3-word phrase
+- **Coverage**: ~57 trillion 3m × 3m squares on Earth
+- **Word Count**: Varies by system, typically ~40,000 words per language
+- **Common Limitations**:
+  - Proprietary algorithms (not transparent)
+  - Similar-sounding words may be placed near each other (confusing)
+  - Often lack error detection mechanisms
   - Licensing restrictions
   - Non-deterministic from public perspective
 
@@ -568,11 +568,11 @@ Output: (40.71280, -74.00600, 60.0) + bounding box + altitude range
 7. **Performance**: Fast encoding/decoding (< 10ms)
 8. **Hierarchical**: Geohash provides proximity information
 9. **Proven Foundation**: Geohash is well-tested and reliable
-10. **Beyond What3Words**: Supports 3D positioning (buildings, drones, underground)
+10. **Beyond Proprietary Systems**: Supports 3D positioning (buildings, drones, underground)
 
 ### Negative
 
-1. **4-5 Components**: More parts than competitors (4 words + optional altitude vs W3W's 3 words)
+1. **4-5 Components**: More parts than some competitors (4 words + optional altitude vs typical 3 words in proprietary systems)
    - *Mitigation*: Checksum provides value (error detection), altitude is optional
 2. **Wordlist Dependency**: Requires curated, versioned wordlist
    - *Mitigation*: Wordlist versioned and backward-compatible
@@ -851,7 +851,7 @@ def coordinates_to_urn(
   Repository: `ssh://git@codeberg.org/mfrank/SayWhere.git`
   Key Innovation: Optional numeric altitude for multi-level structures
 - [FixPhrase Open Source](https://source.netsyms.com/Netsyms/fixphrase.com) - Order-independent 4-word phrases
-- [What3Words Critique by Andrew Steele](https://cybergibbons.com/security-2/what3words-the-algorithm/) - Analysis of W3W limitations
+- [Critique of proprietary geocoding systems](https://cybergibbons.com/security-2/what3words-the-algorithm/) - Analysis of commercial system limitations
 
 ### Checksum Algorithms
 - [Luhn Algorithm](https://en.wikipedia.org/wiki/Luhn_algorithm) - Credit card checksum

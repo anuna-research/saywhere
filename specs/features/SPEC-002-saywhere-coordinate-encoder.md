@@ -14,7 +14,7 @@ Location sharing and communication often relies on complex latitude/longitude co
 - Not universally precise (addresses vary by region)
 - Require internet connectivity for geocoding services
 
-Traditional coordinate systems (e.g., 40.7128° N, 74.0060° W) are unintuitive for humans, while proprietary solutions like What3Words require licensing and are not open or deterministic from an algorithmic perspective.
+Traditional coordinate systems (e.g., 40.7128° N, 74.0060° W) are unintuitive for humans, while proprietary geolocation encoding systems require licensing and are not open or deterministic from an algorithmic perspective.
 
 ### Solution Overview
 SayWhere is an **open, deterministic, and algorithmic** system that encodes any geographic location on Earth into exactly three memorable words. The system:
@@ -22,7 +22,7 @@ SayWhere is an **open, deterministic, and algorithmic** system that encodes any 
 - Uses a deterministic algorithm to map each cell to a unique 3-word phrase
 - Enables bidirectional conversion: coordinates ↔ words
 - Works completely offline once the wordlist is loaded
-- Provides an open-source alternative to proprietary geolocation encoding systems
+- Provides an open-source alternative to proprietary commercial geolocation encoding systems
 
 **Example**: `40.7128, -74.0060` → `apple.mountain.sunset`
 

@@ -16,7 +16,7 @@ This document specifies the optional **altitude component** for SayWhere, enabli
 
 ## Problem Statement
 
-What3Words and most geocoding systems only encode horizontal (lat/lon) positions. This creates limitations for:
+Proprietary geolocation encoding systems and most geocoding systems only encode horizontal (lat/lon) positions. This creates limitations for:
 - Multi-story buildings (which floor?)
 - Underground parking
 - Drone operations (altitude required)
@@ -232,8 +232,8 @@ encode(40.7128, -74.0060, altitude_m=150, altitude_step_m=10.0)
 
 ## Advantages Over Competitors
 
-| Feature | What3Words | FixPhrase | SayWhere (Codeberg) | SayWhere |
-|---------|------------|-----------|---------------------|---------------|
+| Feature | Proprietary Systems | FixPhrase | SayWhere (Codeberg) | SayWhere |
+|---------|---------------------|-----------|---------------------|---------------|
 | 2D Positioning | ✅ | ✅ | ✅ | ✅ |
 | 3D Positioning (Altitude) | ❌ | ❌ | ✅ | ✅ |
 | Error Detection | ❌ | ❌ | ❌ | ✅ (checksum) |
