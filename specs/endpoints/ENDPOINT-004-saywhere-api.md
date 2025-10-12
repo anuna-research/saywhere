@@ -135,6 +135,18 @@ curl -X GET https://api.example.com/api/v1/saywhere/
     "application/ld+json"
   ],
   "supportedLanguages": ["en", "es", "fr", "de"],
+  "features": {
+    "hierarchicalPhrases": true,
+    "variableLength": "1-6 words",
+    "altitudeSupport": true,
+    "terminalChecksum": true,
+    "checksumAlgorithms": ["crc8", "simple-additive"],
+    "errorDetection": {
+      "perWordParity": "LSB parity (automatic)",
+      "terminalChecksum": "Optional 32-word vocabulary (96.9% error detection)",
+      "twoLayerValidation": true
+    }
+  },
   "rateLimit": {
     "anonymous": {
       "requests": 100,
@@ -187,6 +199,7 @@ Returns a complete OpenAPI 3.1.0 specification document describing all endpoints
 | `words` | integer | No | `3` | Number of words in phrase (hierarchical precision) | 1-6 | `3` |
 | `lang` | string | No | `en` | ISO 639-1 language code | 2-letter code | `en` |
 | `alt` | integer | No | - | Altitude in units (unitless, see RFC Section 9.1) | -1000 to 10000 | `20` |
+| `checksum` | boolean | No | `false` | Append terminal checksum word for phrase validation | true/false | `true` |
 
 **Precision Note**: The `words` parameter determines spatial precision following RFC-SAYWHERE-001 Section 3.2.2:
 - `words=1`: ~900km (city/large region)
@@ -202,6 +215,14 @@ Returns a complete OpenAPI 3.1.0 specification document describing all endpoints
 - Range: -1000 to 10000 units (−3000m to +30000m with 3.0m steps)
 - Configuration is documented in API metadata and responses
 
+**Terminal Checksum Note**: Per RFC Section 10, an optional terminal checksum word MAY be appended to phrases for phrase-level error detection:
+- **32-word vocabulary**: Colors (red, blue, green, etc.) and animals (cat, dog, fox, etc.) - distinct from BIP-39 location words
+- **Two-layer error detection**: Per-word LSB parity (automatic) + optional terminal checksum (whole phrase validation)
+- **CRC-8 algorithm**: Primary method for computational systems (96.9% error detection rate)
+- **Hand-calculable fallback**: Simple additive algorithm for emergency field verification
+- **Use case**: Critical for emergency response, radio communication, and noisy transmission channels
+- Example: `apple.mountain.sunset` → `apple.mountain.sunset.red` (where "red" validates the entire phrase)
+
 ##### Example Requests
 ```bash
 # Basic request (3 words, neighborhood precision ~900m)
@@ -215,6 +236,12 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.
 
 # With altitude (3D positioning - 20 units = 60m with default 3.0m steps)
 curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&alt=20'
+
+# With terminal checksum for error detection
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&checksum=true'
+
+# With both altitude and checksum
+curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&alt=20&checksum=true'
 
 # Request GeoJSON format
 curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060' \
@@ -235,6 +262,8 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.
   },
   "words": "apple.mountain.sunset",
   "wordCount": 3,
+  "checksumWord": null,
+  "hasChecksum": false,
   "geo": {
     "@type": "GeoCoordinates",
     "latitude": 40.71280,
@@ -291,6 +320,85 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/encode?lat=40.7128&lon=-74.
       "href": "/api/v1/saywhere/decode?words=apple.mountain&lang=en",
       "type": "application/json",
       "title": "Parent region (less precise)"
+    },
+    {
+      "rel": "collection",
+      "href": "/api/v1/saywhere/",
+      "type": "application/json",
+      "title": "API root"
+    }
+  ],
+  "meta": {
+    "timestamp": "2025-10-10T12:34:56Z",
+    "apiVersion": "1.0.0",
+    "rfc": "RFC-SAYWHERE-001",
+    "encoding": "hierarchical",
+    "cacheControl": "public, max-age=31536000, immutable"
+  }
+}
+```
+
+##### Success Response with Terminal Checksum (200 OK) - application/json
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Place",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "saywhere",
+    "value": "apple.mountain.sunset.red"
+  },
+  "words": "apple.mountain.sunset.red",
+  "locationWords": "apple.mountain.sunset",
+  "wordCount": 3,
+  "checksumWord": "red",
+  "hasChecksum": true,
+  "checksumAlgorithm": "crc8",
+  "checksumValid": true,
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 40.71280,
+    "longitude": -74.00600
+  },
+  "bounds": {
+    "@type": "GeoShape",
+    "box": "40.71277,-74.00603 40.71283,-74.00597"
+  },
+  "precisionMeters": "~900m",
+  "geohash": "dr5reg",
+  "language": "en",
+  "hierarchical": [
+    {
+      "words": "apple",
+      "wordCount": 1,
+      "precision": "~900km",
+      "href": "/api/v1/saywhere/decode?words=apple"
+    },
+    {
+      "words": "apple.mountain",
+      "wordCount": 2,
+      "precision": "~28km",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain"
+    },
+    {
+      "words": "apple.mountain.sunset",
+      "wordCount": 3,
+      "precision": "~900m",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset"
+    }
+  ],
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&lang=en&checksum=true",
+      "type": "application/json",
+      "title": "This resource"
+    },
+    {
+      "rel": "related",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset.red&lang=en",
+      "type": "application/json",
+      "title": "Decode this validated phrase"
     },
     {
       "rel": "collection",
@@ -381,6 +489,7 @@ All errors follow [RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807
 | 400 | `invalid-precision` | Invalid Precision | precision = "ULTRA" |
 | 400 | `invalid-language` | Unsupported Language | lang = "zz" |
 | 400 | `missing-parameter` | Missing Required Parameter | lat or lon not provided |
+| 400 | `invalid-altitude` | Invalid Altitude | Altitude outside range (-1000 to 10000) |
 | 429 | `rate-limit-exceeded` | Rate Limit Exceeded | > 100 requests/min |
 | 500 | `internal-error` | Internal Server Error | Algorithm failure |
 
@@ -397,10 +506,11 @@ Cache-Control: no-cache
 #### Endpoint Details
 - **Method**: GET
 - **Path**: `/api/v1/saywhere/decode`
-- **Description**: Converts a hierarchical word phrase (1-6 words) or URN back into geographic coordinates and bounding box
+- **Description**: Converts a hierarchical word phrase (1-6 words) or URN back into geographic coordinates and bounding box. Automatically detects and validates optional terminal checksum if present.
 - **Idempotent**: Yes
 - **Cacheable**: Yes (public, max-age=31536000)
 - **URN Support**: Accepts both plain phrases and RFC-compliant URNs (RFC Section 10)
+- **Checksum Validation**: Automatically detects terminal checksum words (32-word color/animal vocabulary) and validates phrase integrity using CRC-8 (primary) or simple additive (fallback) algorithms
 
 #### Parameters
 
@@ -417,8 +527,13 @@ Cache-Control: no-cache
 
 **Format Support**:
 - **Plain phrases**: `apple`, `apple.mountain`, `apple.mountain.sunset` (1-6 words)
+- **With terminal checksum**: `apple.mountain.sunset.red` (checksum word from 32-word vocabulary)
 - **URN format**: `urn:saywhere:en:apple.mountain.sunset` (RFC Section 10)
+- **URN with checksum**: `urn:saywhere:en:apple.mountain.sunset.red`
 - **With altitude**: `apple.mountain.sunset:20` or `urn:saywhere:en:apple.mountain.sunset:20`
+- **With checksum and altitude**: `apple.mountain.sunset.red:20` or `urn:saywhere:en:apple.mountain.sunset.red:20`
+
+**Checksum Detection**: The decoder automatically identifies terminal checksum words by checking if the last word belongs to the 32-word checksum vocabulary (colors: red, blue, green, yellow, orange, purple, pink, brown, black, white, gray, silver, gold, bronze, cyan, magenta; animals: cat, dog, fox, bear, lion, wolf, eagle, hawk, deer, fish, frog, snake, owl, crow, seal, whale). These words never appear in the BIP-39 location wordlist, enabling unambiguous detection.
 
 ##### Example Requests
 ```bash
@@ -431,8 +546,14 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple'
 # Using URN format
 curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=urn:saywhere:en:apple.mountain.sunset'
 
+# With terminal checksum (automatic validation)
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset.red'
+
 # With altitude
 curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset:20&lang=en'
+
+# With both checksum and altitude
+curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset.red:20'
 
 # Request GeoJSON format
 curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain.sunset' \
@@ -453,6 +574,9 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain
   },
   "words": "apple.mountain.sunset",
   "wordCount": 3,
+  "checksumWord": null,
+  "hasChecksum": false,
+  "checksumValid": null,
   "urn": "urn:saywhere:en:apple.mountain.sunset",
   "geo": {
     "@type": "GeoCoordinates",
@@ -502,6 +626,78 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain
       "href": "/api/v1/saywhere/decode?words=apple.mountain&lang=en",
       "type": "application/json",
       "title": "Parent region (less precise)"
+    },
+    {
+      "rel": "collection",
+      "href": "/api/v1/saywhere/",
+      "type": "application/json",
+      "title": "API root"
+    }
+  ],
+  "meta": {
+    "timestamp": "2025-10-10T12:34:56Z",
+    "apiVersion": "1.0.0",
+    "rfc": "RFC-SAYWHERE-001",
+    "encoding": "hierarchical",
+    "cacheControl": "public, max-age=31536000, immutable"
+  }
+}
+```
+
+##### Success Response with Valid Checksum (200 OK) - application/json
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Place",
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "saywhere",
+    "value": "apple.mountain.sunset.red"
+  },
+  "words": "apple.mountain.sunset.red",
+  "locationWords": "apple.mountain.sunset",
+  "wordCount": 3,
+  "checksumWord": "red",
+  "hasChecksum": true,
+  "checksumValid": true,
+  "checksumAlgorithm": "crc8",
+  "urn": "urn:saywhere:en:apple.mountain.sunset.red",
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 40.71280,
+    "longitude": -74.00600
+  },
+  "bounds": {
+    "@type": "GeoShape",
+    "box": "40.71277,-74.00603 40.71283,-74.00597"
+  },
+  "precisionMeters": "~900m",
+  "geohash": "dr5reg",
+  "language": "en",
+  "hierarchical": {
+    "level": 3,
+    "parent": {
+      "words": "apple.mountain",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain"
+    },
+    "children": {
+      "available": true,
+      "precision": "~27m",
+      "example": "apple.mountain.sunset.river"
+    }
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "/api/v1/saywhere/decode?words=apple.mountain.sunset.red&lang=en",
+      "type": "application/json",
+      "title": "This resource"
+    },
+    {
+      "rel": "related",
+      "href": "/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&lang=en&checksum=true",
+      "type": "application/json",
+      "title": "Encode these coordinates"
     },
     {
       "rel": "collection",
@@ -574,6 +770,42 @@ curl -X GET 'https://api.example.com/api/v1/saywhere/decode?words=apple.mountain
 }
 ```
 
+##### Error Response (400 Bad Request) - Checksum Validation Failed
+```json
+{
+  "type": "https://api.example.com/problems/checksum-validation-failed",
+  "title": "Terminal Checksum Validation Failed",
+  "status": 400,
+  "detail": "Terminal checksum word does not match computed value. Phrase may have transmission errors.",
+  "instance": "/api/v1/saywhere/decode?words=apple.mountain.sunset.blue",
+  "invalidParams": [
+    {
+      "name": "words",
+      "reason": "Terminal checksum validation failed"
+    }
+  ],
+  "checksumDetails": {
+    "locationWords": ["apple", "mountain", "sunset"],
+    "providedChecksum": "blue",
+    "expectedChecksum": "red",
+    "algorithm": "crc8",
+    "fallbackAttempted": true
+  },
+  "suggestions": [
+    "Verify the phrase was transmitted correctly",
+    "Request the sender to repeat the location phrase",
+    "Check for word substitution, omission, or transposition errors"
+  ],
+  "links": [
+    {
+      "rel": "about",
+      "href": "https://docs.example.com/saywhere/errors#checksum-validation-failed",
+      "title": "Error documentation"
+    }
+  ]
+}
+```
+
 #### Error Responses
 All errors follow [RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807) format with `Content-Type: application/problem+json`.
 
@@ -584,6 +816,8 @@ All errors follow [RFC 7807 Problem Details](https://tools.ietf.org/html/rfc7807
 | 404 | `word-not-found` | Word Not Found | Typo or word not in wordlist |
 | 400 | `invalid-language` | Unsupported Language | lang = "zz" |
 | 400 | `invalid-urn` | Invalid URN Format | Malformed URN string |
+| 400 | `checksum-validation-failed` | Terminal Checksum Validation Failed | Provided checksum doesn't match computed value |
+| 400 | `parity-check-failed` | Word Parity Check Failed | LSB parity bit validation failed for one or more words |
 | 429 | `rate-limit-exceeded` | Rate Limit Exceeded | > 100 requests/min |
 | 500 | `internal-error` | Internal Server Error | Decoding failure |
 
@@ -756,6 +990,30 @@ curl -X GET https://api.example.com/api/v1/saywhere/wordlist?language=en
         }
       }
     ],
+    "checksumWordlist": {
+      "version": "1.0.0",
+      "wordCount": 32,
+      "vocabulary": [
+        "red", "blue", "green", "yellow", "orange", "purple", "pink", "brown",
+        "black", "white", "gray", "silver", "gold", "bronze", "cyan", "magenta",
+        "cat", "dog", "fox", "bear", "lion", "wolf", "eagle", "hawk",
+        "deer", "fish", "frog", "snake", "owl", "crow", "seal", "whale"
+      ],
+      "categories": {
+        "colors": 16,
+        "animals": 16
+      },
+      "algorithms": {
+        "primary": "crc8",
+        "fallback": "simple-additive"
+      },
+      "errorDetection": {
+        "crc8Distribution": "chi-square: 18.85 (near-uniform)",
+        "crc8ErrorRate": "96.9%",
+        "simpleDistribution": "chi-square: 404 (acceptable)",
+        "simpleErrorRate": "96.5%"
+      }
+    },
     "encodingSpace": {
       "totalCombinations": "1000000000000",
       "earthCoverage": "100%",
@@ -825,12 +1083,19 @@ curl -X GET https://api.example.com/api/v1/saywhere/wordlist?language=en
 - [ ] Error handling for invalid inputs
 - [ ] Response schema validation
 - [ ] Edge cases (poles, date line, equator)
+- [ ] Terminal checksum computation (CRC-8 and simple additive)
+- [ ] Checksum validation (valid and invalid cases)
+- [ ] Checksum detection (automatic identification of checksum words)
+- [ ] Per-word LSB parity validation
 
 ### Integration Tests
 - [ ] Full encode → decode roundtrip tests
+- [ ] Encode with checksum → decode with validation roundtrip
 - [ ] Batch processing with mixed operations
 - [ ] Rate limiting enforcement
 - [ ] Error response consistency
+- [ ] Checksum error detection (word substitution, omission, transposition)
+- [ ] Fallback from CRC-8 to simple additive algorithm
 
 ### Performance Tests
 - [ ] Load test: 1000 RPS sustained for 5 minutes
@@ -858,6 +1123,9 @@ curl -X GET https://api.example.com/api/v1/saywhere/wordlist?language=en
   - Most frequently encoded locations (heatmap)
   - Popular precision levels
   - Language distribution
+  - Checksum usage rate (encode with checksum vs without)
+  - Checksum validation success/failure rate
+  - Error detection rate (phrases caught by checksum validation)
 
 ### Logging Requirements
 - **Access Logs**: Request method, path, status, response time (INFO level)
@@ -928,6 +1196,9 @@ curl -X GET https://api.example.com/api/v1/saywhere/wordlist?language=en
 2. **Dot Separator**: User-friendly and URL-safe (e.g., `apple.mountain.sunset`)
 3. **Batch Endpoint**: Single unified endpoint for both encode/decode batches
 4. **No Authentication**: Public utility service, rate limiting sufficient for abuse prevention
+5. **Optional Terminal Checksum**: Two-layer error detection (per-word LSB parity + optional terminal checksum) provides robust validation for critical applications while maintaining simplicity for casual use
+6. **Automatic Checksum Detection**: Decoder automatically detects checksum words from distinct 32-word vocabulary (colors/animals), eliminating need for explicit checksum flags
+7. **Dual Checksum Algorithms**: CRC-8 for computational systems (96.9% error detection), hand-calculable fallback for emergency field verification without devices
 
 ### Future Enhancements
 - GET endpoint for simple encode/decode (query params)
