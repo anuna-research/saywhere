@@ -175,6 +175,23 @@
    #:detail (format #f "Invalid word count: ~a. Must be 1-6 words" count)
    #:instance instance))
 
+(define* (error-checksum-validation-failed instance location-words provided-checksum expected-checksum)
+  "Checksum validation failed error"
+  (problem-details
+   #:type "https://api.example.com/problems/checksum-validation-failed"
+   #:title "Terminal Checksum Validation Failed"
+   #:status 400
+   #:detail "Terminal checksum word does not match computed value. Phrase may have transmission errors."
+   #:instance instance
+   #:invalid-params `#((("name" . "words")
+                        ("reason" . "Terminal checksum validation failed")
+                        ("providedChecksum" . ,provided-checksum)
+                        ("expectedChecksum" . ,expected-checksum)
+                        ("locationWords" . ,(string-join location-words "."))))
+   #:suggestions '("Verify the phrase was transmitted correctly"
+                  "Request the sender to repeat the location phrase"
+                  "Check for word substitution, omission, or transposition errors")))
+
 ;;; ============================================================
 ;;; HATEOAS Links
 ;;; ============================================================
@@ -245,16 +262,33 @@
     ((6) "~2.7cm")
     (else "unknown")))
 
-(define (build-hierarchical-array phrases)
-  "Build hierarchical array for response"
+(define* (build-hierarchical-array phrases #:key (include-checksum #f))
+  "Build hierarchical array for response with optional checksums.
+
+  Args:
+    phrases: List of word phrases at each precision level
+    include-checksum: Boolean - if true, compute and include checksum for each phrase
+                      (skips 1-word phrases as they don't need validation)
+
+  Returns:
+    Vector of hierarchical objects with optional checksum information"
   (let loop ((i 1) (result '()))
     (if (> i (length phrases))
         (list->vector (reverse result))
-        (let ((phrase (list-ref phrases (- i 1))))
+        (let* ((phrase (list-ref phrases (- i 1)))
+               (location-words (string-split phrase #\.))
+               ;; Only compute checksum for phrases with 2+ words
+               (checksum-info (if (and include-checksum (>= i 2))
+                                 (let ((checksum-index (compute-terminal-checksum-crc8 location-words)))
+                                   `(("checksumWord" . ,(get-checksum-word checksum-index))
+                                     ("checksumAlgorithm" . "crc8")
+                                     ("fullPhrase" . ,(string-append phrase "." (get-checksum-word checksum-index)))))
+                                 '())))
           (loop (+ i 1)
                 (cons `(("words" . ,phrase)
                        ("wordCount" . ,i)
                        ("precision" . ,(get-precision-meters i))
+                       ,@checksum-info
                        ("href" . ,(format #f "/api/v1/saywhere/decode?words=~a" phrase)))
                       result))))))
 
@@ -262,7 +296,7 @@
   "Get current ISO 8601 timestamp"
   (date->string (current-date) "~4"))
 
-(define* (build-encode-response lat lon words lang phrases #:key alt checksum-word)
+(define* (build-encode-response lat lon words lang phrases #:key alt checksum-word include-checksum)
   "Build encode endpoint response following spec"
   (let* ((word-phrase (if (>= words 1)
                           (list-ref phrases (- words 1))
@@ -294,7 +328,7 @@
                              ("longitude" . ,lon)))
                     ("precisionMeters" . ,(get-precision-meters (length word-list)))
                     ("language" . ,lang)
-                    ("hierarchical" . ,(build-hierarchical-array phrases))
+                    ("hierarchical" . ,(build-hierarchical-array phrases #:include-checksum include-checksum))
                     ("links" . ,(get-encode-links lat lon words lang))
                     ("meta" . (("timestamp" . ,(get-timestamp))
                               ("apiVersion" . ,*api-version*)
@@ -303,8 +337,8 @@
                               ("cacheControl" . ,(format #f "public, max-age=~a, immutable" *cache-max-age*)))))))
     response))
 
-(define* (build-decode-response word-phrase lang coords #:key alt)
-  "Build decode endpoint response following spec"
+(define* (build-decode-response word-phrase lang coords #:key alt checksum-word checksum-valid checksum-algorithm location-words)
+  "Build decode endpoint response following spec with optional checksum information"
   (let* ((word-list (string-split word-phrase #\.))
          (word-count (length word-list))
          (lat (coordinates-latitude coords))
@@ -315,7 +349,17 @@
                                     ("propertyID" . "saywhere")
                                     ("value" . ,word-phrase)))
                     ("words" . ,word-phrase)
+                    ,@(if checksum-word
+                          `(("locationWords" . ,location-words))
+                          '())
                     ("wordCount" . ,word-count)
+                    ,@(if checksum-word
+                          `(("checksumWord" . ,checksum-word)
+                            ("hasChecksum" . #t)
+                            ("checksumAlgorithm" . ,checksum-algorithm)
+                            ("checksumValid" . ,checksum-valid))
+                          `(("checksumWord" . null)
+                            ("hasChecksum" . #f)))
                     ("urn" . ,(format #f "urn:saywhere:~a:~a" lang word-phrase))
                     ("geo" . (("@type" . "GeoCoordinates")
                              ("latitude" . ,lat)
@@ -431,7 +475,8 @@
                                     #f)))
               (let ((response (build-encode-response lat lon words lang phrases
                                                     #:alt alt
-                                                    #:checksum-word checksum-word)))
+                                                    #:checksum-word checksum-word
+                                                    #:include-checksum checksum-requested)))
                 (values
                  (build-response
                   #:code 200
@@ -474,22 +519,54 @@
                  (words (cdr urn-parsed))
                  (lang (or lang-param urn-lang "en"))
                  (word-list (string-split words #\.))
-                 (word-count (length word-list)))
+                 (word-count (length word-list))
+                 ;; Check if last word is a checksum word
+                 (last-word (if (null? word-list) #f (last word-list)))
+                 (has-checksum (and last-word (checksum-word? last-word))))
 
-            ;; Validate word count
-            (unless (and (>= word-count 1) (<= word-count 6))
+            ;; Validate word count (allow extra word if it's a checksum)
+            (unless (and (>= word-count 1) (<= word-count (if has-checksum 7 6)))
               (throw 'error (error-invalid-word-count path word-count)))
 
-            ;; Decode phrase
-            (let ((result (decode-hierarchical words)))
-              (let ((coords (decode-result-coordinates result)))
-                (let ((response (build-decode-response words lang coords)))
-                  (values
-                   (build-response
-                    #:code 200
-                    #:headers `((content-type . (application/json))
-                               (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
-                   (scm->json-string response))))))))))
+            ;; If checksum detected, validate it and separate location words
+            (if has-checksum
+                (let* ((location-words (take word-list (- word-count 1)))
+                       (location-phrase (string-join location-words "."))
+                       (checksum-word last-word)
+                       (validation-result (validate-terminal-checksum location-words checksum-word)))
+                  (case validation-result
+                    ((crc8-valid simple-valid)
+                     ;; Checksum is valid, decode the location phrase
+                     (let* ((result (decode-hierarchical location-phrase))
+                            (coords (decode-result-coordinates result))
+                            (algorithm (if (eq? validation-result 'crc8-valid) "crc8" "simple"))
+                            (response (build-decode-response words lang coords
+                                                            #:checksum-word checksum-word
+                                                            #:checksum-valid #t
+                                                            #:checksum-algorithm algorithm
+                                                            #:location-words location-phrase)))
+                       (values
+                        (build-response
+                         #:code 200
+                         #:headers `((content-type . (application/json))
+                                    (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
+                        (scm->json-string response))))
+                    (else
+                     ;; Checksum validation failed
+                     (let* ((expected-index (compute-terminal-checksum-crc8 location-words))
+                            (expected-checksum (get-checksum-word expected-index)))
+                       (error-checksum-validation-failed path location-words checksum-word expected-checksum)))))
+                ;; No checksum, decode normally
+                (let ((result (decode-hierarchical words)))
+                  (let ((coords (decode-result-coordinates result)))
+                    (let ((response (build-decode-response words lang coords)))
+                      (values
+                       (build-response
+                        #:code 200
+                        #:headers `((content-type . (application/json))
+                                   (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
+                       (scm->json-string response)))))))))))
+
 
 (define (handle-batch request body)
   "Handle POST /api/v1/saywhere/batch"
