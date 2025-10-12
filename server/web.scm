@@ -23,6 +23,7 @@
   #:use-module (server json)
   #:use-module (saywhere core)
   #:use-module (saywhere wordlist)
+  #:use-module (saywhere checksum)
   #:export (start-server))
 
 ;;; ============================================================
@@ -261,19 +262,33 @@
   "Get current ISO 8601 timestamp"
   (date->string (current-date) "~4"))
 
-(define* (build-encode-response lat lon words lang phrases #:key alt)
+(define* (build-encode-response lat lon words lang phrases #:key alt checksum-word)
   "Build encode endpoint response following spec"
   (let* ((word-phrase (if (>= words 1)
                           (list-ref phrases (- words 1))
                           (car phrases)))
          (word-list (string-split word-phrase #\.))
+         ;; Add checksum word to phrase if provided
+         (full-phrase (if checksum-word
+                         (string-append word-phrase "." checksum-word)
+                         word-phrase))
          (response `(("@context" . "https://schema.org")
                     ("@type" . "Place")
                     ("identifier" . (("@type" . "PropertyValue")
                                     ("propertyID" . "saywhere")
-                                    ("value" . ,word-phrase)))
-                    ("words" . ,word-phrase)
+                                    ("value" . ,full-phrase)))
+                    ("words" . ,full-phrase)
+                    ,@(if checksum-word
+                          `(("locationWords" . ,word-phrase))
+                          '())
                     ("wordCount" . ,(length word-list))
+                    ,@(if checksum-word
+                          `(("checksumWord" . ,checksum-word)
+                            ("hasChecksum" . #t)
+                            ("checksumAlgorithm" . "crc8")
+                            ("checksumValid" . #t))
+                          `(("checksumWord" . null)
+                            ("hasChecksum" . #f)))
                     ("geo" . (("@type" . "GeoCoordinates")
                              ("latitude" . ,lat)
                              ("longitude" . ,lon)))
@@ -369,7 +384,8 @@
          (lon-str (get-query-param params 'lon #f))
          (words-str (get-query-param params 'words "3"))
          (lang (get-query-param params 'lang "en"))
-         (alt-str (get-query-param params 'alt #f)))
+         (alt-str (get-query-param params 'alt #f))
+         (checksum-str (get-query-param params 'checksum #f)))
 
     ;; Validate required parameters
     (cond
@@ -389,7 +405,10 @@
         (let ((lat (string->number lat-str))
               (lon (string->number lon-str))
               (words (parse-number words-str 3))
-              (alt (if alt-str (parse-number alt-str 0) #f)))
+              (alt (if alt-str (parse-number alt-str 0) #f))
+              (checksum-requested (and checksum-str
+                                      (or (string=? checksum-str "true")
+                                          (string=? checksum-str "1")))))
 
           ;; Validate coordinates
           (unless (and lat (>= lat -90) (<= lat 90))
@@ -401,13 +420,24 @@
 
           ;; Encode coordinates
           (let ((phrases (encode-hierarchical lat lon #:max-precision words)))
-            (let ((response (build-encode-response lat lon words lang phrases #:alt alt)))
-              (values
-               (build-response
-                #:code 200
-                #:headers `((content-type . (application/json))
-                           (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
-               (scm->json-string response))))))))))
+            ;; Compute checksum if requested
+            (let ((checksum-word (if checksum-requested
+                                    (let* ((target-phrase (if (>= words 1)
+                                                            (list-ref phrases (- words 1))
+                                                            (car phrases)))
+                                          (location-words (string-split target-phrase #\.))
+                                          (checksum-index (compute-terminal-checksum-crc8 location-words)))
+                                      (get-checksum-word checksum-index))
+                                    #f)))
+              (let ((response (build-encode-response lat lon words lang phrases
+                                                    #:alt alt
+                                                    #:checksum-word checksum-word)))
+                (values
+                 (build-response
+                  #:code 200
+                  #:headers `((content-type . (application/json))
+                             (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
+                 (scm->json-string response)))))))))))
 
 (define (parse-urn words)
   "Parse URN format: urn:saywhere:lang:words or plain words"

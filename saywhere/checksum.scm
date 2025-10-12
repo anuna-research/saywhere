@@ -18,7 +18,8 @@
             compute-terminal-checksum-crc8
             compute-terminal-checksum-simple
             validate-terminal-checksum
-            checksum-word?))
+            checksum-word?
+            get-checksum-word))
 
 ;;; Bit manipulation helpers
 (define (popcount n)
@@ -183,6 +184,12 @@
      ((>= i 32) #f)
      ((string=? word (vector-ref *checksum-32* i)) #t)
      (else (loop (+ i 1))))))
+
+(define (get-checksum-word index)
+  "Get checksum word by index (0-31)"
+  (if (and (>= index 0) (< index 32))
+      (vector-ref *checksum-32* index)
+      (error "Checksum index out of range: must be 0-31" index)))
 
 (define (validate-terminal-checksum location-words provided-checksum)
   "Validate terminal checksum, trying CRC-8 first, then simple fallback.
