@@ -17,6 +17,7 @@ WORKDIR /app
 COPY saywhere/ ./saywhere/
 COPY server/ ./server/
 COPY data/ ./data/
+COPY web/ ./web
 
 # Pre-compile Guile modules for faster startup
 ENV GUILE_LOAD_PATH=/app

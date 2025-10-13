@@ -8,6 +8,7 @@ export class Router {
   constructor() {
     this.routeCallbacks = [];
     this.currentRoute = null;
+    this.isNavigating = false; // Flag to prevent recursive route changes
   }
 
   /**
@@ -29,6 +30,11 @@ export class Router {
    * Parse current URL and trigger callbacks
    */
   handleRouteChange() {
+    // Prevent recursive route changes
+    if (this.isNavigating) {
+      return;
+    }
+
     const route = this.parseCurrentUrl();
     this.currentRoute = route;
 
@@ -188,13 +194,20 @@ export class Router {
       ? `${path}?alt=${altitude}`
       : path;
 
+    // Set flag to prevent triggering callbacks
+    this.isNavigating = true;
+
     if (replaceState) {
       window.history.replaceState({}, '', url);
     } else {
       window.history.pushState({}, '', url);
     }
 
-    this.handleRouteChange();
+    // Update current route but don't trigger callbacks
+    this.currentRoute = this.parseCurrentUrl();
+
+    // Reset flag
+    this.isNavigating = false;
   }
 
   /**
@@ -212,13 +225,20 @@ export class Router {
       url += `&alt=${altitude}`;
     }
 
+    // Set flag to prevent triggering callbacks
+    this.isNavigating = true;
+
     if (replaceState) {
       window.history.replaceState({}, '', url);
     } else {
       window.history.pushState({}, '', url);
     }
 
-    this.handleRouteChange();
+    // Update current route but don't trigger callbacks
+    this.currentRoute = this.parseCurrentUrl();
+
+    // Reset flag
+    this.isNavigating = false;
   }
 
   /**
@@ -226,13 +246,20 @@ export class Router {
    * @param {boolean} replaceState - Use replaceState instead of pushState
    */
   navigateToHome(replaceState = false) {
+    // Set flag to prevent triggering callbacks
+    this.isNavigating = true;
+
     if (replaceState) {
       window.history.replaceState({}, '', '/');
     } else {
       window.history.pushState({}, '', '/');
     }
 
-    this.handleRouteChange();
+    // Update current route but don't trigger callbacks
+    this.currentRoute = this.parseCurrentUrl();
+
+    // Reset flag
+    this.isNavigating = false;
   }
 
   /**

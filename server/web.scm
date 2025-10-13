@@ -673,6 +673,22 @@
                       (access-control-max-age . 86400)))
           ""))
 
+(define (serve-static-file request file-path content-type)
+  "Serve static files from filesystem"
+  (guard (ex
+          (else
+           (values
+            (build-response #:code 404
+                           #:headers '((content-type . (text/plain))))
+            "File not found")))
+    (let ((content (call-with-input-file file-path get-string-all)))
+      (values
+       (build-response
+        #:code 200
+        #:headers `((content-type . (,content-type))
+                   (cache-control . (public (max-age . 3600)))))
+       content))))
+
 (define (handle-info-page request)
   "Handle catch-all routes with informative HTML page"
   (let* ((path (uri-path (request-uri request)))
@@ -810,7 +826,27 @@
               (build-response #:code 200 #:headers '((content-type . (application/json))))
               (scm->json-string '(("status" . "ok")))))
 
-            ;; Catch-all info page
+            ;; Web application root
+            (('GET . "/")
+             (serve-static-file request "web/index.html" 'text/html))
+
+            ;; Static files from web directory
+            (('GET . path)
+             (cond
+              ((string-prefix? "/js/" path)
+               (serve-static-file request (string-append "web" path) 'application/javascript))
+              ((string-prefix? "/css/" path)
+               (serve-static-file request (string-append "web" path) 'text/css))
+              ((string-prefix? "/data/" path)
+               (serve-static-file request (string-append "." path) 'application/json))
+              ((string-prefix? "/api/" path)
+               ;; Show API info page for unmatched API routes
+               (handle-info-page request))
+              (else
+               ;; All other routes serve the web app (for client-side routing)
+               (serve-static-file request "web/index.html" 'text/html))))
+
+            ;; Catch-all for non-GET requests
             (_
              (handle-info-page request)))))))
 

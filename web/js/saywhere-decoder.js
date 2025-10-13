@@ -6,7 +6,7 @@
  */
 
 import { geohashDecode, geohashBounds, base32IndexToChar } from './geohash.js';
-import { validateWordParity, extractChunkFromWordIndex } from './checksum.js';
+import { validateWordParity, extractChunkFromWordIndex, isChecksumWord, validateTerminalChecksum } from './checksum.js';
 
 /**
  * Validation errors
@@ -131,24 +131,39 @@ export class SayWhereDecoder {
    * @returns {Object} Decoding result
    * @throws {ValidationError} If phrase format is invalid
    * @throws {WordNotFoundError} If word not in wordlist
-   * @throws {ChecksumError} If parity validation fails
+   * @throws {ChecksumError} If parity or terminal checksum validation fails
    */
   decode(phrase, altitude = null, altitudeStepSize = 3.0) {
     // Step 1: Parse phrase
     const normalized = phrase.toLowerCase().trim();
     const words = normalized.split('.');
 
-    const wordCount = words.length;
-    if (wordCount < 1 || wordCount > 6) {
+    let wordCount = words.length;
+    if (wordCount < 1 || wordCount > 7) { // Allow 7 for checksum word
       throw new ValidationError(
-        `Invalid phrase length: must be 1-6 words, got ${wordCount}`
+        `Invalid phrase length: must be 1-7 words, got ${wordCount}`
       );
     }
 
-    // Step 2: Validate and decode each word
+    // Step 2: Check if last word is a checksum word
+    const lastWord = words[words.length - 1];
+    const hasChecksum = wordCount > 1 && isChecksumWord(lastWord);
+
+    let locationWords = words;
+    let checksumWord = null;
+    let checksumValidation = null;
+
+    if (hasChecksum) {
+      // Separate location words and checksum word
+      locationWords = words.slice(0, -1);
+      checksumWord = lastWord;
+      wordCount = locationWords.length;
+    }
+
+    // Step 3: Validate and decode each location word
     const wordIndices = [];
 
-    for (const word of words) {
+    for (const word of locationWords) {
       const validation = this.validateWord(word);
 
       if (!validation.valid) {
@@ -164,21 +179,32 @@ export class SayWhereDecoder {
       wordIndices.push(validation.index);
     }
 
-    // Step 3: Reconstruct geohash
+    // Step 4: Validate terminal checksum if present
+    if (hasChecksum) {
+      checksumValidation = validateTerminalChecksum(wordIndices, checksumWord);
+      if (!checksumValidation.valid) {
+        throw new ChecksumError(
+          `Terminal checksum validation failed: expected "${checksumValidation.expectedWord}", got "${checksumWord}"`,
+          checksumWord
+        );
+      }
+    }
+
+    // Step 5: Reconstruct geohash
     const geohashChunks = wordIndices.map(wordIndexToGeohashChunk);
     const geohash = geohashChunks.join('');
 
-    // Step 4: Decode geohash to coordinates
+    // Step 6: Decode geohash to coordinates
     const decoded = geohashDecode(geohash);
     const bounds = geohashBounds(geohash);
 
-    // Step 5: Calculate altitude from units
+    // Step 7: Calculate altitude from units
     let decodedAltitude = null;
     if (altitude !== null && altitude !== 0) {
       decodedAltitude = altitude; // Already in meters from URL
     }
 
-    // Step 6: Return result
+    // Step 8: Return result
     return {
       coordinates: {
         latitude: decoded.latitude,
@@ -194,6 +220,10 @@ export class SayWhereDecoder {
       geohash,
       precisionLevel: wordCount,
       altitude: decodedAltitude,
+      hasChecksum,
+      checksumWord,
+      checksumValid: hasChecksum ? checksumValidation.valid : null,
+      checksumAlgorithm: hasChecksum ? checksumValidation.algorithm : null,
       version: this.wordlist.version
     };
   }
@@ -207,18 +237,25 @@ export class SayWhereDecoder {
     const normalized = phrase.toLowerCase().trim();
     const words = normalized.split('.');
 
-    if (words.length < 1 || words.length > 6) {
+    if (words.length < 1 || words.length > 7) { // Allow 7 for checksum word
       return {
         valid: false,
         errors: [{
           word: null,
-          error: `Invalid phrase length: must be 1-6 words, got ${words.length}`
+          error: `Invalid phrase length: must be 1-7 words, got ${words.length}`
         }]
       };
     }
 
+    // Check if last word is a checksum word
+    const lastWord = words[words.length - 1];
+    const hasChecksum = words.length > 1 && isChecksumWord(lastWord);
+
+    // Only validate location words (not checksum word)
+    const locationWords = hasChecksum ? words.slice(0, -1) : words;
+
     const errors = [];
-    for (const word of words) {
+    for (const word of locationWords) {
       const validation = this.validateWord(word);
       if (!validation.valid) {
         errors.push({

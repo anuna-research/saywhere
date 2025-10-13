@@ -50,6 +50,7 @@ export class UIController {
       phraseInput: document.getElementById('phrase'),
       precisionSlider: document.getElementById('precision'),
       precisionLabel: document.getElementById('precision-label'),
+      includeChecksumCheckbox: document.getElementById('include-checksum'),
 
       // Altitude controls
       altitudeDetails: document.getElementById('altitude-details'),
@@ -143,6 +144,7 @@ export class UIController {
       const lon = parseFloat(this.elements.lonInput.value);
       const precision = parseInt(this.elements.precisionSlider.value);
       const altitude = this.getAltitude();
+      const includeChecksum = this.elements.includeChecksumCheckbox?.checked || false;
 
       // Validate
       if (isNaN(lat) || isNaN(lon)) {
@@ -150,12 +152,13 @@ export class UIController {
       }
 
       // Encode
-      const result = this.encoder.encode(lat, lon, precision, altitude);
+      const result = this.encoder.encode(lat, lon, precision, altitude, 3.0, includeChecksum);
 
       // Display results
       this.displayEncodingResult(result);
 
-      // Update map
+      // Update map (use phrase without checksum for decoding, as we already have the coords)
+      // Just use the original coordinates for the map
       const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
       this.mapController.setLocation(
         decoded.coordinates.latitude,
@@ -164,8 +167,11 @@ export class UIController {
         this.mapController.constructor.getZoomForPrecision(precision)
       );
 
-      // Update URL
-      this.router.navigateToCoords(lat, lon, precision, altitude, true);
+      // Update URL with the encoded phrase
+      const targetPhrase = includeChecksum && result.phrasesWithChecksum
+        ? result.phrasesWithChecksum[precision - 1]
+        : result.phrases[precision - 1];
+      this.router.navigateToPhrase(targetPhrase, altitude, true);
 
     } catch (error) {
       this.showError(error.message);
@@ -328,8 +334,12 @@ export class UIController {
     // Show output section
     this.elements.output.style.display = 'block';
 
+    // Choose which phrases to display (with or without checksum)
+    const phrasesToDisplay = result.phrasesWithChecksum || result.phrases;
+    const useChecksum = result.checksumWord !== null;
+
     // Display hierarchical phrases
-    this.elements.phrasesList.innerHTML = result.phrases.map((phrase, index) => {
+    this.elements.phrasesList.innerHTML = phrasesToDisplay.map((phrase, index) => {
       const precision = index + 1;
       const labels = ['Regional', 'Metro', 'Neighborhood', 'Street', 'Door', 'Precise'];
       const sizes = ['~630km', '~156km', '~610m', '~19m', '~5m', '~1.5m'];
@@ -338,6 +348,7 @@ export class UIController {
         <article>
           <header>
             <strong>${precision} word${precision > 1 ? 's' : ''}</strong> - ${labels[index]} (${sizes[index]})
+            ${useChecksum && precision > 1 ? '<span style="color: #2563eb; font-size: 0.9em;">✓ Checksum</span>' : ''}
           </header>
           <code class="phrase">${phrase}</code>
           <button class="copy-btn" data-phrase="${phrase}">Copy</button>
@@ -358,6 +369,7 @@ export class UIController {
         ${result.altitude ? `<dt>Altitude:</dt><dd>${result.altitude}m</dd>` : ''}
         <dt>Geohash:</dt>
         <dd><code>${result.geohash}</code></dd>
+        ${useChecksum ? `<dt>Checksum:</dt><dd><code>${result.checksumWord}</code> (CRC-8)</dd>` : ''}
       </dl>
     `;
   }
@@ -369,12 +381,17 @@ export class UIController {
     // Show output section
     this.elements.output.style.display = 'block';
 
-    // Display phrase
+    // Display phrase with checksum status
+    const checksumStatus = result.hasChecksum
+      ? `<p style="color: #2563eb;">✓ Checksum validated (${result.checksumAlgorithm}): <code>${result.checksumWord}</code></p>`
+      : '';
+
     this.elements.phrasesList.innerHTML = `
       <article>
         <header><strong>Decoded Phrase</strong></header>
         <code class="phrase">${phrase}</code>
         <p>Precision: ${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''}</p>
+        ${checksumStatus}
       </article>
     `;
 

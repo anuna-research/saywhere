@@ -6,7 +6,7 @@
  */
 
 import { geohashEncode, base32CharToIndex } from './geohash.js';
-import { computeWordWithParity } from './checksum.js';
+import { computeWordWithParity, computeTerminalChecksumCRC8, getChecksumWord } from './checksum.js';
 
 /**
  * Convert a 2-character geohash chunk to a word index with parity
@@ -71,9 +71,10 @@ export class SayWhereEncoder {
    * @param {number} maxPrecision - Maximum words (1-6, default: 5)
    * @param {number|null} altitude - Optional altitude in meters (null = ground level)
    * @param {number} altitudeStepSize - Altitude quantization step (default: 3.0m)
+   * @param {boolean} includeChecksum - Whether to include terminal checksum word (default: false)
    * @returns {Object} Encoding result
    */
-  encode(latitude, longitude, maxPrecision = 5, altitude = null, altitudeStepSize = 3.0) {
+  encode(latitude, longitude, maxPrecision = 5, altitude = null, altitudeStepSize = 3.0, includeChecksum = false) {
     // Step 1: Validate input
     validateCoordinates(latitude, longitude);
 
@@ -88,6 +89,7 @@ export class SayWhereEncoder {
     // Step 3: Build hierarchical phrases
     const phrases = [];
     const wordsList = [];
+    const wordIndicesList = [];
 
     for (let wordCount = 1; wordCount <= maxPrecision; wordCount++) {
       // Generate word indices for this precision level
@@ -104,23 +106,49 @@ export class SayWhereEncoder {
 
       phrases.push(phrase);
       wordsList.push(words);
+      wordIndicesList.push(wordIndices);
     }
 
-    // Step 4: Handle altitude (optional)
+    // Step 4: Compute terminal checksum if requested
+    let checksumWord = null;
+    let phrasesWithChecksum = null;
+    if (includeChecksum) {
+      // Compute checksum for each precision level (skip 1-word as checksum not needed)
+      phrasesWithChecksum = phrases.map((phrase, index) => {
+        if (index === 0) {
+          // 1-word phrases don't need checksum
+          return phrase;
+        }
+        const wordIndices = wordIndicesList[index];
+        const checksumIndex = computeTerminalChecksumCRC8(wordIndices);
+        const checksum = getChecksumWord(checksumIndex);
+        return `${phrase}.${checksum}`;
+      });
+
+      // Get checksum for the target precision
+      const targetIndices = wordIndicesList[maxPrecision - 1];
+      const checksumIndex = computeTerminalChecksumCRC8(targetIndices);
+      checksumWord = getChecksumWord(checksumIndex);
+    }
+
+    // Step 5: Handle altitude (optional)
     let altitudeUnits = null;
     if (altitude !== null && altitude !== 0) {
       // Quantize altitude to units
       altitudeUnits = Math.round(altitude / altitudeStepSize);
     }
 
-    // Step 5: Return result
+    // Step 6: Return result
     return {
       phrases,
+      phrasesWithChecksum,
+      checksumWord,
       geohash,
       altitude: altitude !== null ? altitude : null,
       altitudeUnits,
       altitudeStepSize,
       words: wordsList,
+      wordIndices: wordIndicesList,
       coordinates: { latitude, longitude },
       version: this.wordlist.version
     };
