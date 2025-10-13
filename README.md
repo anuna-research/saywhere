@@ -7,7 +7,7 @@
 SayWhere provides a human-friendly way to share precise locations using memorable words instead of complex coordinates.
 
 **Example**:
-```
+```GeoWords
 Ground level: 40.7128° N, 74.0060° W
 ↓
 SayWhere: "grape.column.hip"
@@ -25,10 +25,10 @@ URN: urn:saywhere:en:grape.column.hip:20
 - ✅ **Reversible**: Perfect roundtrip accuracy (within grid precision)
 - ✅ **Error Detection**: Checksum word validates typos and wordlist version
 - ✅ **3D Positioning**: Optional altitude for multi-level structures 🆕
-- ✅ **Open Source**: Fully transparent algorithm
-- ✅ **Self-Contained**: No external API dependencies
+- ✅ **Open Source**: Fully transparent algorithm, free software implementations
+- ✅ **Self-Contained**: No external API dependencies, can run on client.
 - ✅ **Fast**: Sub-50ms encoding/decoding
-- ✅ **Precise**: 3m × 3m × 3m grid cells (configurable)
+- ✅ **Precise**: As precise as you can measure, saywhere can describe.
 
 ## 🚀 Quick Start
 
@@ -91,10 +91,11 @@ curl -X POST http://localhost:8000/api/v1/saywhere/decode \
 ## 📊 Algorithm
 
 SayWhere uses **hierarchical word phrases** with variable precision:
-- **1-5 words**: Variable precision from city level (~313km) to room level (~0.3m)
+- **1-6 words**: Variable precision from city level (~313km) to sub-metre (~0.027m)
 - **BIP-39 wordlist**: 2048 words from Bitcoin standard
 - **Parity checking**: Each word includes 1-bit error detection
-- **Optional altitude**: Numeric elevation (e.g., `:20` = 20th floor)
+- **Optional checksum**: CRC-8 checksum to validate word phrases
+- **Optional altitude**: Numeric elevation in altitude steps of 3m
 
 ### How It Works
 
@@ -116,8 +117,7 @@ See [ADR-001](specs/architecture/ADR-001-saywhere-algorithm-design.md) for detai
 **Multi-Story Buildings**:
 ```
 Ground entrance:   grape.column.hip
-10th floor office: grape.column.hip:10
-Rooftop helipad:   grape.column.hip:50
+10th floor office: grape.column.hip:30
 ```
 
 **Underground Structures**:
@@ -211,8 +211,8 @@ All documentation follows the **Specification-Driven Development (SDD)** methodo
 - ✅ **Specifications**: Complete
 - ✅ **Core Implementation**: Complete (hierarchical encoding)
 - ✅ **Testing**: Complete (96 tests passing)
-- ⏳ **Web API**: Pending
-- ⏳ **Deployment**: Pending
+- ✅ **Web API**: saywhere.org/api/v1/saywhere/
+- ✅ **Web App**: saywhere.org
 
 **Current Features:**
 - ✅ Hierarchical encoding/decoding (1-5 precision levels)
@@ -228,6 +228,7 @@ See [IMPL-005](specs/implementation/IMPL-005-saywhere-implementation.md) for det
 - **No Data Storage**: Coordinates processed on-the-fly, not stored
 - **No PII**: System collects no personal information
 - **Public API**: No authentication required (rate-limited)
+- **CLient side library**: JS implementation to encode/decode on the client
 - **Open Source**: Fully auditable code and algorithm
 
 ## 🌐 Precision Levels
