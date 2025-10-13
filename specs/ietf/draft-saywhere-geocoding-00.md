@@ -93,11 +93,11 @@ This document specifies SayWhere, an open-source system for encoding geographic 
 
 ## Motivation
 
-Geographic coordinates (latitude, longitude) are precise but difficult for humans to communicate verbally or memorize. A typical coordinate pair such as (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and error detection capabilities.
+Geographic coordinates (latitude, longitude) are precise but difficult to communicate verbally or memorize. A typical coordinate pair such as (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and providing error detection capabilities.
 
-This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
+This challenge becomes critical in natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Existing proprietary systems use closed algorithms and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, and error detection.
+Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unnaceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
 
 ## Design Goals
 
@@ -106,7 +106,7 @@ Existing proprietary systems use closed algorithms and lack transparency. Plus C
 3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
 4. **Error Detection**: Two-layer validation with per-word parity and optional terminal checksum tp validate a word phrase.
 5. **3D Support**: Optional altitude component for vertical positioning
-6. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
+6. **Open Standard**: Public domain algorithm based on established prior art with no proprietary restrictions
 7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
 
 ## Comparison to Existing Systems
@@ -1097,7 +1097,6 @@ Implementations should protect against resource exhaustion:
 - **Rate Limiting**: Implementations SHOULD rate-limit encoding/decoding operations, particularly in network-facing services
 - **Batch Size Limits**: Batch operations SHOULD enforce maximum size limits to prevent memory exhaustion
 - **Early Validation**: Invalid input SHOULD be rejected early in processing to avoid expensive computation
-- **Geohash Precision**: Implementations should enforce reasonable maximum precision levels (e.g., 6-8 words) to prevent excessive computation
 
 # IANA Considerations
 
@@ -1351,6 +1350,6 @@ Error Detection Test:
 # Acknowledgments
 {:numbered="false"}
 
-The SayWhere system builds upon the geohash algorithm created by Gustavo Niemeyer and the BIP-39 wordlist developed by the Bitcoin community. We thank the contributors to both projects for their foundational work.
+The SayWhere system uses the geohash algorithm created by Gustavo Niemeyer and the BIP-39 wordlist developed by the Bitcoin community. The altitude component was taken from the Geowords implementation by mfrank. We thank these contributors for their foundational work.
 
 Special thanks to the open-source community for feedback and testing of the SayWhere implementation.
