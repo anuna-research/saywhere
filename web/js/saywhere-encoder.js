@@ -5,8 +5,8 @@
  * Implements RFC-SAYWHERE-001 Section 5.1 (Hierarchical Encoding).
  */
 
-import { geohashEncode, base32CharToIndex } from './geohash.js';
-import { computeWordWithParity, computeTerminalChecksumCRC8, getChecksumWord } from './checksum.js';
+import { geohashEncode, base32CharToIndex } from '/js/geohash.js';
+import { computeWordWithParity, computeTerminalChecksumCRC8, getChecksumWord } from '/js/checksum.js';
 
 /**
  * Convert a 2-character geohash chunk to a word index with parity

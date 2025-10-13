@@ -5,8 +5,8 @@
  * Implements RFC-SAYWHERE-001 Section 6.1 (Hierarchical Decoding).
  */
 
-import { geohashDecode, geohashBounds, base32IndexToChar } from './geohash.js';
-import { validateWordParity, extractChunkFromWordIndex, isChecksumWord, validateTerminalChecksum } from './checksum.js';
+import { geohashDecode, geohashBounds, base32IndexToChar } from '/js/geohash.js';
+import { validateWordParity, extractChunkFromWordIndex, isChecksumWord, validateTerminalChecksum } from '/js/checksum.js';
 
 /**
  * Validation errors

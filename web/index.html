@@ -7,9 +7,7 @@
   <meta name="description" content="Convert geographic coordinates to memorable word phrases and back. Share locations using easy-to-remember words.">
 
   <!-- Pico CSS -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
-        integrity="sha384-6JY6NAGHPdEKAjlH/B/n3wHxvS9zS0+3LGaXKWXCQhWWJj/TMxoJLYZ4H4I+O1Gl"
-        crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -337,12 +335,12 @@
 
   <!-- Application JS (ES6 modules) -->
   <script type="module">
-    import { WordlistLoader } from './js/wordlist-loader.js';
-    import { SayWhereEncoder } from './js/saywhere-encoder.js';
-    import { SayWhereDecoder } from './js/saywhere-decoder.js';
-    import { MapController } from './js/map-controller.js';
-    import { Router } from './js/router.js';
-    import { UIController } from './js/ui-controller.js';
+    import { WordlistLoader } from '/js/wordlist-loader.js';
+    import { SayWhereEncoder } from '/js/saywhere-encoder.js';
+    import { SayWhereDecoder } from '/js/saywhere-decoder.js';
+    import { MapController } from '/js/map-controller.js';
+    import { Router } from '/js/router.js';
+    import { UIController } from '/js/ui-controller.js';
 
     // Initialize application
     async function initApp() {
