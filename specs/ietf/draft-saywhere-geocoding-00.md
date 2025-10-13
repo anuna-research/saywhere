@@ -85,7 +85,7 @@ informative:
 
 --- abstract
 
-This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding. An optional hand-calculable terminal checksum from a distinct 32-word vocabulary provides phrase-level validation for reliable transmission over noisy communication channels.
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
 
 --- middle
 
@@ -93,22 +93,21 @@ This document specifies SayWhere, an open-source system for encoding geographic 
 
 ## Motivation
 
-Geographic coordinates (latitude, longitude) are precise but difficult for humans to communicate verbally or memorize. A typical coordinate pair like (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and error detection capabilities.
+Geographic coordinates (latitude, longitude) are precise but difficult for humans to communicate verbally or memorize. A typical coordinate pair such as (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and error detection capabilities.
 
-This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised, digital systems unavailable, and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
+This challenge becomes critical during natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Existing proprietary systems use closed algorithms and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure and error detection.
+Existing proprietary systems use closed algorithms and lack transparency. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, and error detection.
 
 ## Design Goals
 
 1. **Deterministic**: Same coordinates always produce identical word phrases
 2. **Reversible**: Word phrases can be decoded back to original coordinates
 3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
-4. **Error Detection**: Two-layer validation with per-word parity and optional terminal checksum
-5. **Hand-Verifiable**: Terminal checksum can be computed without electronic devices
-6. **3D Support**: Optional altitude component for vertical positioning
-7. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
-8. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
+4. **Error Detection**: Two-layer validation with per-word parity and optional terminal checksum tp validate a word phrase.
+5. **3D Support**: Optional altitude component for vertical positioning
+6. **Open Standard**: Fully transparent algorithm with no proprietary restrictions
+7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
 
 ## Comparison to Existing Systems
 
@@ -138,10 +137,10 @@ Hierarchical Word Phrase:
 : Variable-length sequence of words (1-N words) representing location with increasing precision
 
 Prefix Relationship:
-: Shorter phrases represent areas that contain all longer phrases with the same prefix
+: Shorter phrases represent a bounded area that contain all longer phrases with the same prefix
 
 Location Words:
-: Words encoding the horizontal position (excluding checksum and altitude)
+: Words encoding the position of cell within a base32 cell grid (excluding checksum and altitude)
 
 Checksum Word:
 : Optional terminal validation word from a distinct 32-word vocabulary for phrase-level error detection
@@ -181,7 +180,7 @@ The encoding process transforms geographic coordinates into word phrases through
 4. Parity calculation: Add 1-bit LSB parity to each chunk
 5. Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
 6. Phrase assembly: Join location words with dots for hierarchical structure
-7. Optional: Compute and append terminal checksum word from 32-word vocabulary
+7. Optional: Compute and append CRC-8 terminal checksum word from 32-word vocabulary
 
 ## Decoding Pipeline
 
@@ -198,23 +197,23 @@ The decoding process reverses the encoding to recover coordinates:
 
 ## Format Specifications
 
-### Hierarchical Format (RECOMMENDED)
+### Hierarchical Format
 
 Hierarchical phrases maintain true prefix relationships:
 
 ~~~~
-apple                           # Region (~630km)
-apple.mountain                  # City (~156km)
-apple.mountain.sunset           # Neighborhood (~610m)
-apple.mountain.sunset.river     # Street (~19m)
-apple.mountain.sunset.river.valley  # Door (~5m)
+apple                           # Region (~900km)
+apple.mountain                  # City (~28km)
+apple.mountain.sunset           # Neighborhood (~900m)
+apple.mountain.sunset.river     # Street (~27m)
+apple.mountain.sunset.river.valley  # Door (~90cm)
 ~~~~
 
 **Key Property:** Each shorter phrase represents an area containing all longer phrases with the same prefix.
 
 **Error Detection:** Two independent layers:
 1. Each location word contains a built-in LSB parity bit for single-word error detection
-2. Optional terminal checksum word validates the entire phrase
+2. Optional terminal checksum word validates the entire phrase (with ~3% False Negative)
 
 **With Terminal Checksum:**
 ~~~~
@@ -238,7 +237,7 @@ Precision is constrained by geohash spatial indexing:
 | 8 | 16 | 37μm × 19μm | ~27μm | Micron-Level Precision |
 {: #precision-table title="Precision Mapping for Hierarchical Phrases"}
 
-**Key Insight:** The 2,048-word BIP-39 vocabulary provides sufficient combinations for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space.
+**Key Insight:** The 2,048-word BIP-39 vocabulary provides sufficient combinations for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space. 
 
 **Extensibility:** The hierarchical encoding pattern can be extended beyond 6 words as measurement devices and positioning technologies improve. The algorithm supports phrases of any length, with each additional word adding approximately 2 geohash characters of precision. Future applications with centimeter or millimeter-accurate positioning systems can use 7, 8, or more words while maintaining full backward compatibility with shorter phrases.
 
@@ -317,7 +316,7 @@ Wordlist versions MUST follow semantic versioning (MAJOR.MINOR.PATCH):
 
 # Encoding Algorithm
 
-## Hierarchical Encoding (RECOMMENDED)
+## Hierarchical Encoding
 
 ### Input Parameters
 
@@ -722,7 +721,7 @@ These words are:
 - **Memorable**: Colors and animals are universally understood
 - **Phonetically clear**: Easy to communicate verbally over radio/phone
 
-### CRC-8 Algorithm (PRIMARY, RECOMMENDED)
+### CRC-8 Algorithm
 
 For systems with computational capability (phones, computers, calculators), use CRC-8 for optimal error detection:
 
@@ -776,46 +775,12 @@ END FUNCTION
 The CRC-8 lookup table (256 bytes) is provided in the reference implementation.
 
 **Properties:**
-- **Distribution:** Chi-square = 18.85 (essentially perfect uniform distribution!)
+- **Distribution:** Chi-square = 18.85 (essentially perfect uniform distribution)
 - **Error Detection:** 96.9% (theoretical maximum)
 - **Computation:** Fast with lookup table (~10 operations per byte)
 - **Implementation:** Available in all programming languages
 
 **Key Insight:** Computing CRC over word indices rather than strings eliminates structural biases from dots and letter frequencies, achieving near-perfect uniformity (chi-square of 18.85 vs target of 44.3 for uniform distribution).
-
-### Simple Additive Algorithm (FALLBACK, OPTIONAL)
-
-For emergency scenarios without electronic devices, a hand-calculable fallback MAY be used:
-
-~~~~
-FUNCTION compute_terminal_checksum_simple(location_words):
-    """
-    Compute simple additive checksum by hand.
-    Use ONLY when CRC-8 computation is unavailable.
-    """
-    # Sum all letter values (a=1, b=2, ..., z=26)
-    total = 0
-    FOR word IN location_words:
-        FOR letter IN word:
-            value = POSITION_OF(letter IN ALPHABET)  # a=1, z=26
-            total = total + value
-        END FOR
-    END FOR
-
-    # Map to checksum word
-    checksum_index = total MOD 32
-
-    RETURN CHECKSUM_32[checksum_index]
-END FUNCTION
-~~~~
-
-**Properties:**
-- **Distribution:** Chi-square = 404 (biased but acceptable)
-- **Error Detection:** 96.5% (only 0.4% worse than theoretical maximum)
-- **Computation:** Hand-calculable in 2-3 minutes with reference card
-- **Use Case:** Emergency field verification without devices
-
-**IMPORTANT:** Decoders MUST try CRC-8 validation first, then fall back to simple validation if CRC-8 fails.
 
 ### Examples
 
@@ -937,9 +902,9 @@ received = "red"
 # Error detected! ✗
 ~~~~
 
-### Field Verification
+### Field Verification (BACKUP)
 
-The checksum can be verified in emergency situations using printed reference cards:
+The following simplified checksum MAY be calculated and verified in emergency situations using printed reference cards:
 
 ~~~~
 ┌──────────────────────────────────────┐
@@ -1037,7 +1002,7 @@ MAX_ALTITUDE_UNITS = 10000  # Highest representable value
 SayWhere defines a canonical URN format ({{!RFC8141}} compliant):
 
 ~~~~
-urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
+urn:saywhere:{language}:{word1}.{word2}.{word3}.{wordN}.{checksum}[:{altitude}]
 ~~~~
 
 ## Components
@@ -1046,6 +1011,8 @@ urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
 - `{language}` - ISO 639-1 language code (2 lowercase letters)
 - `{word1}.{word2}.{word3}.{checksum}` - Word phrase
 - `{altitude}` - OPTIONAL signed integer altitude units (unitless)
+
+The terminal checksum is MUST be from a distinct wordlist to the location words to enable the parser to determine if the final word in the word phrase is a location word or the terminal checksum.
 
 ## Examples
 
@@ -1063,7 +1030,7 @@ urn:saywhere:en:apple.mountain.sunset.red:20
 urn:saywhere:en:apple.mountain.sunset.red:-5
 
 # Spanish wordlist with checksum
-urn:saywhere:es:manzana.montana.atardecer.rojo
+urn:saywhere:es:manzana.montana.atardecer.rojo  
 
 # French wordlist with checksum and altitude
 urn:saywhere:fr:pomme.montagne.coucher.rouge:15
@@ -1191,7 +1158,7 @@ Scope:
 **In-Memory Wordlist:**
 
 ~~~~
-# Load wordlist once at startup
+# Load wordlist(s) once at startup
 wordlist = load_wordlist("saywhere-en-v1.0.0.json")
 
 # Create bidirectional lookup dictionaries
@@ -1223,7 +1190,7 @@ Implementations MUST pass:
 A reference implementation in Scheme (Guile) is available for testing and validation purposes. This implementation is provided as an example and is not required for conformance:
 
 - Repository: <https://codeberg.org/anuna/saywhere>
-- License: Open source (see repository for details)
+- License: GNU GPL v3
 
 Implementations in other languages that pass the test vectors in {{appendix-test-vectors}} are considered conformant.
 
@@ -1293,9 +1260,9 @@ Input:
 Expected Output (Hierarchical):
   geohash: "dr5reg"
   phrases: [
-    "honey",                  # 1 word  (~630km)
-    "honey.auction",          # 2 words (~156km)
-    "honey.auction.bitter"    # 3 words (~28km)
+    "honey",
+    "honey.auction",
+    "honey.auction.bitter"
   ]
 
 Verification:
@@ -1316,10 +1283,10 @@ Input:
 Expected Output:
   geohash: "gcpuv"
   phrases: [
-    "shuffle",                     # 1 word
-    "shuffle.cool",                # 2 words
-    "shuffle.cool.pause",          # 3 words
-    "shuffle.cool.pause.wrist"     # 4 words
+    "shuffle",
+    "shuffle.cool",
+    "shuffle.cool.pause",
+    "shuffle.cool.pause.wrist"
   ]
 
 Prefix Tests:
