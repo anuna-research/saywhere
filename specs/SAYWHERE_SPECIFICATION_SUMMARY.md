@@ -1,3 +1,4 @@
+
 # SayWhere Specification Summary
 
 **Project**: SayWhere - Deterministic Geo-Coordinate to Word Encoder
@@ -6,7 +7,7 @@
 
 ## 📋 Overview
 
-SayWhere is an **open-source, deterministic algorithm** that converts geographic coordinates into memorable 4-word phrases and back. Unlike proprietary geolocation encoding systems, SayWhere is:
+SayWhere is an **open-source, deterministic algorithm** that converts geographic coordinates into memorable 4-word phrases and back. Unlike proprietary solutions like What3Words, SayWhere is:
 
 - ✅ **Fully transparent** - Algorithm openly documented
 - ✅ **Deterministic** - Same coordinates always produce same words
@@ -274,13 +275,13 @@ Inspired by FixPhrase:
 ## 📖 References
 
 ### Inspirations
-- **Proprietary geolocation encoding systems**: Pioneering word-based geocoding concept
+- **What3Words**: Pioneering concept (proprietary)
 - **FixPhrase**: Open-source implementation (4 words, order-independent)
 - **Geohash**: Proven spatial indexing algorithm
 
 ### Academic References
 - [Geohash Wikipedia](https://en.wikipedia.org/wiki/Geohash)
-- [Critique of proprietary geocoding systems](https://cybergibbons.com/security-2/what3words-the-algorithm/) - Analysis of commercial system limitations
+- [What3Words Critique by Andrew Steele](https://cybergibbons.com/security-2/what3words-the-algorithm/)
 - [Luhn Algorithm](https://en.wikipedia.org/wiki/Luhn_algorithm) (checksum reference)
 - [BIP39 Mnemonic](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) (checksum reference)
 

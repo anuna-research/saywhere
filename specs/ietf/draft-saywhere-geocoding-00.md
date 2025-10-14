@@ -15,9 +15,9 @@ kw:
   - BIP-39
 date: 2025-10-12
 author:
-  - name: SayWhere Contributors
+  - name: Hugo O'Connor
     org: Anuna Research Pty Ltd
-    email: contact@saywhere.org
+    email: hugo@anuna.io
     uri: https://codeberg.org/anuna/saywhere
 
 normative:
@@ -97,7 +97,7 @@ Geographic coordinates (latitude, longitude) are precise but difficult to commun
 
 This challenge becomes critical in natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unnaceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
+Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unaceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
 
 ## Design Goals
 
@@ -202,11 +202,12 @@ The decoding process reverses the encoding to recover coordinates:
 Hierarchical phrases maintain true prefix relationships:
 
 ~~~~
-apple                           # Region (~900km)
-apple.mountain                  # City (~28km)
-apple.mountain.sunset           # Neighborhood (~900m)
-apple.mountain.sunset.river     # Street (~27m)
-apple.mountain.sunset.river.valley  # Door (~90cm)
+grape                                  # Region (~900km)
+grape.column                           # City (~28km)
+grape.column.hip                       # Neighborhood (~900m)
+grape.column.hip.thought               # Street (~27m)
+grape.column.hip.thought.pull          # Door (~90cm)
+grape.column.hip.thought.pull.wave     # Sub-meter (~2.7cm)
 ~~~~
 
 **Key Property:** Each shorter phrase represents an area containing all longer phrases with the same prefix.
@@ -217,9 +218,9 @@ apple.mountain.sunset.river.valley  # Door (~90cm)
 
 **With Terminal Checksum:**
 ~~~~
-apple.mountain.sunset.red       # Validated 3-word phrase
+grape.column.hip.seal           # Validated 3-word phrase
 ~~~~
-Where "red" is from the 32-word checksum vocabulary and validates "apple.mountain.sunset".
+Where "seal" is from the 32-word checksum vocabulary and validates "grape.column.hip".
 
 ### Precision vs. Length Table
 
@@ -431,39 +432,39 @@ Geohash (6 chars): "dr5reg"
 
 # Word 1: Encodes "dr" (chars 0-1)
 chunk_1 = "dr"
-char1_index = 13 (d), char2_index = 27 (r)
-chunk_value_1 = 13 * 32 + 27 = 443
-checksum_1 = popcount(443) % 2 = 5 % 2 = 1
-word_index_1 = (443 << 1) | 1 = 887
-→ wordlist[887] = "honey"
+char1_index = 12 (d), char2_index = 23 (r)
+chunk_value_1 = 12 * 32 + 23 = 407
+checksum_1 = popcount(407) % 2 = 6 % 2 = 0
+word_index_1 = (407 << 1) | 0 = 814
+→ wordlist[814] = "grape"
 
-Phrase 1: "honey"  # ~630km region
+Phrase 1: "grape"  # ~900km region
 
 # Word 2: Encodes "5r" (chars 2-3)
 chunk_2 = "5r"
-char1_index = 5 (5), char2_index = 27 (r)
-chunk_value_2 = 5 * 32 + 27 = 187
-checksum_2 = popcount(187) % 2 = 6 % 2 = 0
-word_index_2 = (187 << 1) | 0 = 374
-→ wordlist[374] = "auction"
+char1_index = 5 (5), char2_index = 23 (r)
+chunk_value_2 = 5 * 32 + 23 = 183
+checksum_2 = popcount(183) % 2 = 6 % 2 = 0
+word_index_2 = (183 << 1) | 0 = 366
+→ wordlist[366] = "column"
 
-Phrase 2: "honey.auction"  # ~20km city
+Phrase 2: "grape.column"  # ~28km city
 
 # Word 3: Encodes "eg" (chars 4-5)
 chunk_3 = "eg"
-char1_index = 14 (e), char2_index = 16 (g)
-chunk_value_3 = 14 * 32 + 16 = 464
-checksum_3 = popcount(464) % 2 = 3 % 2 = 1
-word_index_3 = (464 << 1) | 1 = 929
-→ wordlist[929] = "bitter"
+char1_index = 13 (e), char2_index = 15 (g)
+chunk_value_3 = 13 * 32 + 15 = 431
+checksum_3 = popcount(431) % 2 = 7 % 2 = 1
+word_index_3 = (431 << 1) | 1 = 863
+→ wordlist[863] = "hip"
 
-Phrase 3: "honey.auction.bitter"  # ~610m neighborhood
+Phrase 3: "grape.column.hip"  # ~900m neighborhood
 
 Output:
 [
-    "honey",                  # ~630km region
-    "honey.auction",          # ~20km city
-    "honey.auction.bitter"    # ~610m neighborhood
+    "grape",                  # ~900km region
+    "grape.column",           # ~28km city
+    "grape.column.hip"        # ~900m neighborhood
 ]
 ~~~~
 
@@ -543,7 +544,7 @@ FOR each word IN words:
     chunk = decode_word_with_checksum(word, wordlist)
     geohash = geohash + chunk
 
-# Example: ["honey", "auction", "bitter"] → "dr" + "5r" + "eg" → "dr5reg"
+# Example: ["grape", "column", "hip"] → "dr" + "5r" + "eg" → "dr5reg"
 ~~~~
 
 **Step 4: Decode Geohash to Coordinates**
@@ -579,22 +580,22 @@ RETURN {
 SayWhere hierarchical phrases exhibit true spatial prefix relationships:
 
 ~~~~
-apple                           # Contains all locations starting with "apple.*"
-apple.mountain                  # Contains all locations starting with "apple.mountain.*"
-apple.mountain.sunset           # Contains all locations starting with "apple.mountain.sunset.*"
-apple.mountain.sunset.river     # Contains all locations starting with "apple.mountain.sunset.river.*"
+grape                           # Contains all locations starting with "grape.*"
+grape.column                    # Contains all locations starting with "grape.column.*"
+grape.column.hip                # Contains all locations starting with "grape.column.hip.*"
+grape.column.hip.thought        # Contains all locations starting with "grape.column.hip.thought.*"
 ~~~~
 
 **Mathematical Property:** If phrase A is a prefix of phrase B, then the spatial area of A contains the spatial area of B.
 
 ## Spatial Containment
 
-**Containment Guarantee:** Any location encoded as "apple.mountain.sunset.river.valley" will always be contained within the spatial bounds of:
+**Containment Guarantee:** Any location encoded as "grape.column.hip.thought.pull" will always be contained within the spatial bounds of:
 
-- "apple.mountain.sunset.river" (more precise)
-- "apple.mountain.sunset" (less precise)
-- "apple.mountain" (even less precise)
-- "apple" (least precise)
+- "grape.column.hip.thought" (more precise)
+- "grape.column.hip" (less precise)
+- "grape.column" (even less precise)
+- "grape" (least precise)
 
 ## Use Cases
 
@@ -786,32 +787,30 @@ The CRC-8 lookup table (256 bytes) is provided in the reference implementation.
 
 **Example 1: New York City**
 ~~~~
-Location: "honey.auction.bitter"
+Location: "grape.column.hip"
 
-Calculation:
-  First letters: h(8) + a(1) + b(2) = 11
-  Lengths: 5 + 7 + 6 = 18
-  Count: 3
-  Total: 11 + 18 + 3 = 32
-  Index: 32 % 32 = 0
-  Checksum: CHECKSUM_32[0] = "red"
+CRC-8 Calculation:
+  Word indices: [814, 366, 863]
+  Packed bytes: [0xCC, 0xDB, 0x6F]
+  CRC-8 (polynomial 0x07, init 0xFF): 0x1E
+  Checksum index: 0x1E % 32 = 30
+  Checksum: CHECKSUM_32[30] = "seal"
 
-Result: "honey.auction.bitter.red"
+Result: "grape.column.hip.seal"
 ~~~~
 
 **Example 2: London**
 ~~~~
-Location: "shuffle.cool"
+Location: "kit.puzzle"
 
-Calculation:
-  First letters: s(19) + c(3) = 22
-  Lengths: 7 + 4 = 11
-  Count: 2
-  Total: 22 + 11 + 2 = 35
-  Index: 35 % 32 = 3
-  Checksum: CHECKSUM_32[3] = "yellow"
+CRC-8 Calculation:
+  Word indices: [1004, 1434]
+  Packed bytes: [0xFA, 0xD5, 0x00]
+  CRC-8 (polynomial 0x07, init 0xFF): 0xA4
+  Checksum index: 0xA4 % 32 = 4
+  Checksum: CHECKSUM_32[4] = "orange"
 
-Result: "shuffle.cool.yellow"
+Result: "kit.puzzle.orange"
 ~~~~
 
 ### Encoding with Terminal Checksum
@@ -874,9 +873,9 @@ END FUNCTION
 
 The terminal checksum detects:
 
-- **Word substitution**: "apple" misheard as "able"
-- **Word omission**: "apple.mountain.sunset" → "apple.sunset"
-- **Word transposition**: "apple.mountain" → "mountain.apple"
+- **Word substitution**: "grape" misheard as "grace"
+- **Word omission**: "grape.column.hip" → "grape.hip"
+- **Word transposition**: "grape.column" → "column.grape"
 - **Word addition**: Unintended extra words
 
 **Detection Rate**: 5-bit checksum provides ~97% detection of transmission errors (1/32 false negative rate).
@@ -892,13 +891,13 @@ Terminal checksum and per-word LSB parity work together:
 
 **Example: Error caught by terminal checksum**
 ~~~~
-Sent: "honey.auction.bitter.red"
-Received: "honey.action.bitter.red" (auction → action)
+Sent: "grape.column.hip.seal"
+Received: "grape.color.hip.seal" (column → color)
 
 # LSB parity passes (both valid BIP-39 words)
 # Terminal checksum fails:
-expected = compute_terminal_checksum(["honey", "action", "bitter"]) → "blue"
-received = "red"
+expected = compute_terminal_checksum(["grape", "color", "hip"]) → "whale"
+received = "seal"
 # Error detected! ✗
 ~~~~
 
@@ -937,7 +936,7 @@ The following simplified checksum MAY be calculated and verified in emergency si
 
 **Emergency Response**
 ~~~~
-Hiker (over radio): "My location is honey auction bitter red"
+Hiker (over radio): "My location is grape column hip seal"
 Dispatcher: *validates checksum*
 System: ✓ Checksum valid - location confirmed
 Dispatcher: "Coordinates confirmed, dispatching rescue team"
@@ -945,12 +944,12 @@ Dispatcher: "Coordinates confirmed, dispatching rescue team"
 
 **Error Detection**
 ~~~~
-Sent: "honey.auction.bitter.red"
-Received: "honey.bitter.red" (word dropped)
+Sent: "grape.column.hip.seal"
+Received: "grape.hip.seal" (word dropped)
 
 System calculates:
-  Expected: compute_terminal_checksum(["honey", "bitter"]) → "pink"
-  Received: "red"
+  Expected: compute_terminal_checksum(["grape", "hip"]) → "yellow"
+  Received: "seal"
   ✗ Mismatch - transmission error detected
 
 Response: "Please repeat location, checksum error detected"
@@ -1018,19 +1017,19 @@ The terminal checksum is MUST be from a distinct wordlist to the location words 
 
 ~~~~
 # Without terminal checksum
-urn:saywhere:en:apple.mountain.sunset
+urn:saywhere:en:grape.column.hip
 
 # With terminal checksum
-urn:saywhere:en:apple.mountain.sunset.red
+urn:saywhere:en:grape.column.hip.seal
 
 # With altitude: 20 units (= 60m with 3.0m steps)
-urn:saywhere:en:apple.mountain.sunset.red:20
+urn:saywhere:en:grape.column.hip.seal:20
 
 # Underground: -5 units (= -15m with 3.0m steps)
-urn:saywhere:en:apple.mountain.sunset.red:-5
+urn:saywhere:en:grape.column.hip.seal:-5
 
 # Spanish wordlist with checksum
-urn:saywhere:es:manzana.montana.atardecer.rojo  
+urn:saywhere:es:manzana.montana.atardecer.rojo
 
 # French wordlist with checksum and altitude
 urn:saywhere:fr:pomme.montagne.coucher.rouge:15
@@ -1259,15 +1258,15 @@ Input:
 Expected Output (Hierarchical):
   geohash: "dr5reg"
   phrases: [
-    "honey",
-    "honey.auction",
-    "honey.auction.bitter"
+    "grape",
+    "grape.column",
+    "grape.column.hip"
   ]
 
 Verification:
   - Each phrase is a prefix of the next phrase ✓
-  - Decoding "honey.auction" returns coordinates within NYC metro area ✓
-  - Decoding "honey.auction.bitter" returns precise location ✓
+  - Decoding "grape.column" returns coordinates within NYC metro area ✓
+  - Decoding "grape.column.hip" returns precise location ✓
 ~~~~
 
 ### Test Case 2: London
@@ -1280,18 +1279,18 @@ Input:
   wordlist_version: "1.0.0"
 
 Expected Output:
-  geohash: "gcpuv"
+  geohash: "gcpvj0du"
   phrases: [
-    "shuffle",
-    "shuffle.cool",
-    "shuffle.cool.pause",
-    "shuffle.cool.pause.wrist"
+    "kit",
+    "kit.puzzle",
+    "kit.puzzle.marine",
+    "kit.puzzle.marine.grit"
   ]
 
 Prefix Tests:
-  - "shuffle" contains all locations starting with "shuffle.*" ✓
-  - "shuffle.cool" ⊂ "shuffle" ✓
-  - "shuffle.cool.pause" ⊂ "shuffle.cool" ✓
+  - "kit" contains all locations starting with "kit.*" ✓
+  - "kit.puzzle" ⊂ "kit" ✓
+  - "kit.puzzle.marine" ⊂ "kit.puzzle" ✓
 ~~~~
 
 ### Test Case 3: Equator Crossing
@@ -1304,11 +1303,11 @@ Input:
   wordlist_version: "1.0.0"
 
 Expected Output:
-  geohash: "s00000"
+  geohash: "7zzzzz"
   phrases: [
-    "stairs",
-    "stairs.abandon",
-    "stairs.abandon.abandon"
+    "divert",
+    "divert.zone",
+    "divert.zone.zone"
   ]
 
 Note: Tests edge case at equator and prime meridian
@@ -1324,26 +1323,25 @@ Input:
   include_checksum: true
 
 Expected Output:
-  location_phrase: "honey.auction.bitter"
+  location_phrase: "grape.column.hip"
 
   Checksum calculation:
-    First letters: h(8) + a(1) + b(2) = 11
-    Lengths: 5 + 7 + 6 = 18
-    Count: 3
-    Total: 11 + 18 + 3 = 32
-    Index: 32 % 32 = 0
-    Checksum: "red"
+    Word indices: [814, 366, 863]
+    Packed bytes: [0xCC, 0xDB, 0x6F]
+    CRC-8 (polynomial 0x07, init 0xFF): 0x1E
+    Checksum index: 0x1E % 32 = 30
+    Checksum: "seal"
 
-  Full phrase: "honey.auction.bitter.red"
+  Full phrase: "grape.column.hip.seal"
 
 Validation:
-  - Decoding detects "red" is from checksum vocabulary ✓
-  - Computes checksum for ["honey", "auction", "bitter"] → "red" ✓
+  - Decoding detects "seal" is from checksum vocabulary ✓
+  - Computes checksum for ["grape", "column", "hip"] → "seal" ✓
   - Checksum validates, returns coordinates with checksum_valid=true ✓
 
 Error Detection Test:
-  Corrupted: "honey.action.bitter.red" (auction→action)
-  Expected checksum for ["honey", "action", "bitter"] → "blue" ≠ "red"
+  Corrupted: "grape.color.hip.seal" (column→color)
+  Expected checksum for ["grape", "color", "hip"] → "whale" ≠ "seal"
   Validation fails, error detected ✓
 ~~~~
 

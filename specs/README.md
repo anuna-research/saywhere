@@ -39,8 +39,8 @@ specs/
 
 ### 📊 Data Model Specifications (`models/`)
 - Database schema definitions and relationships
-- Data validation rules and constraints
-- Migration strategies and versioning
+- Data validation rules and constraints-
+ Migration strategies and versioning
 
 ### 🏗️ Architecture Decisions (`architecture/`)
 - Backend architecture patterns and technology choices
