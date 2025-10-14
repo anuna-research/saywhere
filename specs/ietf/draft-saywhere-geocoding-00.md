@@ -83,6 +83,12 @@ informative:
     date: 2008
     target: https://en.wikipedia.org/wiki/Geohash
 
+  GEOWORDS:
+    title: "GeoWords"
+    author:
+      - name: mfrank
+    target: https://mfrank.codeberg.page/GeoWords
+
 --- abstract
 
 This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
@@ -1192,6 +1198,20 @@ A reference implementation in Scheme (Guile) is available for testing and valida
 
 Implementations in other languages that pass the test vectors in {{appendix-test-vectors}} are considered conformant.
 
+## Web Application Demo
+
+An interactive web application is available for exploring SayWhere encoding and decoding:
+
+- Demo: <https://saywhere.org/grape/column/hip>
+
+The demo allows users to:
+
+- Visualize hierarchical phrase resolution on an interactive map
+- Encode coordinates to word phrases
+- Decode word phrases to geographic locations
+- Explore the spatial containment relationships between different precision levels
+- Test error detection capabilities
+
 --- back
 
 # Geohash Algorithm Details
@@ -1348,6 +1368,6 @@ Error Detection Test:
 # Acknowledgments
 {:numbered="false"}
 
-The SayWhere system uses the geohash algorithm created by Gustavo Niemeyer and the BIP-39 wordlist developed by the Bitcoin community. The altitude component was taken from the Geowords implementation by mfrank. We thank these contributors for their foundational work.
+The SayWhere system uses the geohash algorithm {{GEOHASH}} created by Gustavo Niemeyer and the BIP-39 wordlist {{BIP39}} developed by the Bitcoin community. The altitude component was inspired by the GeoWords {{GEOWORDS}} implementation by mfrank. We thank these contributors for their foundational work.
 
 Special thanks to the open-source community for feedback and testing of the SayWhere implementation.
