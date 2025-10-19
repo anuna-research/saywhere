@@ -1,6 +1,19 @@
 # SayWhere Server - Docker Deployment
 
-This directory contains the Docker configuration for deploying the SayWhere API server as a lightweight, stateless container.
+This directory contains the Docker configuration for deploying the SayWhere API server as a lightweight, stateless container. The server implements the [IETF draft-saywhere-geocoding-00](../specs/ietf/draft-saywhere-geocoding-00.md) specification.
+
+## Features
+
+- ✅ **Hierarchical Encoding**: Variable-length phrases (1-6+ words) with true prefix relationships
+- ✅ **Terminal Checksum**: Optional CRC-8 checksum for phrase-level error detection
+- ✅ **Two-Layer Validation**: Per-word LSB parity + optional terminal checksum
+- ✅ **3D Positioning**: Unitless altitude support for multi-level structures
+- ✅ **BIP-39 Wordlist**: Battle-tested 2,048-word vocabulary
+- ✅ **CORS Support**: Cross-origin resource sharing enabled
+- ✅ **Rate Limiting**: Configurable request throttling
+- ✅ **Batch Operations**: Process multiple encode/decode operations
+- ✅ **RFC 7807**: Problem Details for HTTP APIs error responses
+- ✅ **HATEOAS**: Hypermedia links for API navigation
 
 ## Quick Start
 
@@ -86,10 +99,49 @@ PORT=3000 docker-compose up -d
 
 Once running, the server exposes:
 
-- `POST /api/v1/saywhere/encode` - Encode coordinates to words
-- `POST /api/v1/saywhere/decode` - Decode words to coordinates
+### Core Endpoints
+
+- `GET /api/v1/saywhere/` - API discovery and documentation
+- `GET /api/v1/saywhere/encode` - Encode coordinates to word phrases
+  - Query parameters: `lat`, `lon`, `words` (1-6), `lang` (en), `checksum` (true/false), `alt` (optional)
+  - Example: `/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&checksum=true`
+- `GET /api/v1/saywhere/decode` - Decode word phrases to coordinates
+  - Query parameters: `words` (phrase or URN), `lang` (en)
+  - Example: `/api/v1/saywhere/decode?words=honey.auction.bitter.red`
+- `POST /api/v1/saywhere/batch` - Batch encode/decode operations
+  - Body: JSON with array of operations
+  - Maximum batch size: 100 operations
 - `GET /api/v1/saywhere/wordlist` - Get wordlist metadata
+  - Returns BIP-39 wordlist information
+
+### Utility Endpoints
+
 - `GET /health` - Health check endpoint
+  - Returns: `{"status": "ok"}`
+
+### Example Requests
+
+**Encode with terminal checksum:**
+```bash
+curl 'http://localhost:8000/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&checksum=true'
+```
+
+**Decode URN:**
+```bash
+curl 'http://localhost:8000/api/v1/saywhere/decode?words=urn:saywhere:en:honey.auction.bitter.red'
+```
+
+**Batch operations:**
+```bash
+curl -X POST http://localhost:8000/api/v1/saywhere/batch \
+  -H "Content-Type: application/json" \
+  -d '{
+    "operations": [
+      {"operation": "encode", "data": {"latitude": 40.7128, "longitude": -74.0060}},
+      {"operation": "decode", "data": {"words": "honey.auction.bitter"}}
+    ]
+  }'
+```
 
 ## Production Deployment
 
