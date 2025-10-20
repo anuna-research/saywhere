@@ -13,12 +13,13 @@ kw:
   - coordinates
   - geohash
   - BIP-39
-date: 2025-10-12
+date: 2025-10-20
 author:
   - name: Hugo O'Connor
     org: Anuna Research Pty Ltd
     email: hugo@anuna.io
     uri: https://codeberg.org/anuna/saywhere
+    country: Australia
 
 normative:
   RFC8141:
@@ -97,7 +98,6 @@ This document specifies SayWhere, an open-source system for encoding geographic 
 
 # Introduction
 
-## Motivation
 
 Geographic coordinates (latitude, longitude) are precise but difficult to communicate verbally or memorize. A typical coordinate pair such as (40.7128, -74.0060) requires exact decimal precision and is prone to transcription errors. SayWhere addresses this by encoding coordinates into memorable word phrases while maintaining precision, determinism, and providing error detection capabilities.
 
@@ -105,7 +105,7 @@ This challenge becomes critical in natural disasters and emergency response scen
 
 Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unaceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
 
-## Design Goals
+The design goals for SayWhere are:
 
 1. **Deterministic**: Same coordinates always produce identical word phrases
 2. **Reversible**: Word phrases can be decoded back to original coordinates
@@ -115,14 +115,13 @@ Traditional postal addresses do not always provide the level of precision desire
 6. **Open Standard**: Public domain algorithm based on established prior art with no proprietary restrictions
 7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
 
-## Comparison to Existing Systems
+Compared to existing systems:
 
 - **Proprietary word-based systems**: Closed algorithms, fixed-length (typically 3 words), no error detection, no altitude support
 - **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
 - **Geohash**: Base32 strings, not human-memorable
 - **SayWhere**: Open source, hierarchical word phrases, 3D support, two-layer error detection (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums
 
-## Technical Differentiation
 
 SayWhere is built upon established open technologies as prior art:
 
@@ -1058,7 +1057,6 @@ DIGIT        = %x30-39  ; 0-9
 
 This section follows the guidelines in {{RFC3552}} for security considerations in protocol specifications.
 
-## Location Privacy
 
 SayWhere phrases encode precise geographic locations and can reveal sensitive information about individuals' whereabouts. Privacy considerations include:
 
@@ -1070,7 +1068,6 @@ SayWhere phrases encode precise geographic locations and can reveal sensitive in
 
 Location phrases shared in public forums, radio communications, or other non-confidential channels should be considered public information accessible to any party.
 
-## Checksum Limitations
 
 SayWhere provides two layers of error detection (per-word LSB parity and optional terminal checksum), but neither provides security:
 
@@ -1084,7 +1081,6 @@ The terminal checksum is designed for **error detection** (communication integri
 
 Applications requiring authenticated location assertions should implement additional cryptographic signatures or message authentication codes.
 
-## Wordlist Integrity
 
 Implementations depend on wordlist consistency for correct operation:
 
@@ -1095,7 +1091,6 @@ Implementations depend on wordlist consistency for correct operation:
 
 A compromised wordlist could enable man-in-the-middle attacks where locations are systematically mistranslated.
 
-## Denial of Service
 
 Implementations should protect against resource exhaustion:
 
@@ -1109,7 +1104,6 @@ This section follows the guidelines in {{RFC8126}} for IANA considerations secti
 
 This document requests the registration of the "saywhere" URN namespace in the "Uniform Resource Names (URN) Namespaces" registry, in accordance with the procedures defined in {{RFC8141}}.
 
-## URN Namespace Registration
 
 Per {{RFC8141}} Section 6, the following registration template is provided:
 

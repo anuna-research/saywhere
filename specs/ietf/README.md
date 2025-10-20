@@ -14,6 +14,7 @@ This directory contains the IETF Internet-Draft for the SayWhere Geocoding Syste
 - **Category**: Informational
 - **Submission Type**: Independent Submission
 - **Status**: Initial Draft (Version 00)
+- **Published Draft**: https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt
 
 ## Building the Draft
 
@@ -144,11 +145,12 @@ To update the draft:
 
 ## Version History
 
-- **00** (2025-10-12): Initial draft
+- **00** (2025-10-20): Initial draft
   - Hierarchical encoding with BIP-39 wordlist
   - Per-word parity checksums
   - URN format specification
   - Test vectors and implementation guidance
+  - Published: https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt
 
 ## Contact
 

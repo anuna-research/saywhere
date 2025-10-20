@@ -346,7 +346,8 @@ All documentation follows the **Specification-Driven Development (SDD)** methodo
 
 ### Official Specifications
 
-- **[IETF Draft Specification](specs/ietf/draft-saywhere-geocoding-00.md)** - ⭐ **Primary specification for implementers** 🆕
+- **[IETF Draft Specification](specs/ietf/draft-saywhere-geocoding-00.md)** - ⭐ **Primary specification for implementers**
+  - **IETF Internet Draft**: https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt
   - Complete algorithm details with pseudocode
   - Test vectors and reference implementations
   - Security considerations and IANA considerations
@@ -623,4 +624,4 @@ Special thanks to the open-source community for feedback and testing of the SayW
 
 **Created**: 2025-10-10 | **Updated**: 2025-10-12 | **Version**: 1.0.0-alpha | **Tests**: 123/123 passing
 
-**Specification**: [draft-saywhere-geocoding-00](specs/ietf/draft-saywhere-geocoding-00.txt)
+**Specification**: [draft-saywhere-geocoding-00](https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt)
