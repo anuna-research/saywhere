@@ -1098,6 +1098,47 @@ Implementations should protect against resource exhaustion:
 - **Batch Size Limits**: Batch operations SHOULD enforce maximum size limits to prevent memory exhaustion
 - **Early Validation**: Invalid input SHOULD be rejected early in processing to avoid expensive computation
 
+## Intellectual Property Considerations
+
+The authors are aware that proprietary word-based geocoding systems exist, including systems covered by patents held by What3Words Limited (e.g., CA2909524A1, GB2540897B, and related patents in multiple jurisdictions). These patents claim specific technical approaches to converting geographic coordinates into word phrases.
+
+SayWhere uses fundamentally different technical mechanisms that distinguish it from these proprietary systems:
+
+### Technical Distinctions
+
+1. **Prior Art Foundation**: SayWhere combines two established public domain technologies:
+   - Geohash spatial indexing (Niemeyer, 2008) for coordinate encoding
+   - BIP-39 mnemonic wordlist (Palatinus et al., 2013) for word mapping
+
+2. **Hierarchical Variable-Length Encoding**: SayWhere uses 1-6+ word phrases with true prefix relationships, where shorter phrases represent spatial areas containing all longer phrases with the same prefix. This hierarchical property is fundamentally incompatible with fixed-length systems.
+
+3. **Direct Geohash Mapping**: SayWhere uses deterministic chunk-based mapping (2 geohash characters → 1 word) without shuffling algorithms, attractiveness ratings, or cell-decomposition transformations.
+
+4. **Error Detection vs. Error Magnification**: SayWhere provides two-layer error detection (per-word parity + optional terminal checksum) rather than error magnification through shuffling.
+
+5. **Open Intermediate Representation**: The geohash intermediate representation is directly observable and reversible, unlike proprietary integer-based cell decomposition schemes.
+
+### Mathematical Incompatibility
+
+The hierarchical prefix relationship (where "grape" contains "grape.column" which contains "grape.column.hip") is mathematically incompatible with shuffling-based approaches that intentionally disperse similar inputs to distant outputs. This fundamental design choice ensures SayWhere operates in a different technical space.
+
+### Patent Landscape
+
+The authors believe SayWhere's use of published prior art (geohash + BIP-39) combined with hierarchical variable-length encoding represents a distinct technical approach not covered by known third-party patents. However, the authors make no legal determination regarding patent validity, enforceability, or scope.
+
+Implementors are encouraged to:
+
+1. Consult legal counsel regarding patent implications in their jurisdiction
+2. Review the technical differences documented in this specification
+3. Note that geohash (2008) and BIP-39 (2013) predate many word-based geocoding patents
+4. Consider that the hierarchical variable-length approach differs fundamentally from fixed-length cell-decomposition methods
+
+### Defensive Publication
+
+This specification serves as a defensive publication documenting the combination of geohash spatial indexing with BIP-39 word encoding for hierarchical variable-length location phrases. The reference implementation is released under GNU GPL v3, ensuring perpetual public availability.
+
+Per RFC 8179, the IETF makes no determination about the validity or applicability of any claimed intellectual property rights. This disclosure is provided for informational purposes to assist implementors in making informed decisions.
+
 # IANA Considerations
 
 This section follows the guidelines in {{RFC8126}} for IANA considerations sections.
