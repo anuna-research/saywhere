@@ -361,7 +361,7 @@ const SAVED_KEY = 'saywhere:saved';
 // Inline action icons (Feather-style; sized via CSS).
 const SVG = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 const ICONS = {
-  copy: SVG('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  copy: SVG('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   directions: SVG('<polygon points="3 11 22 2 13 21 11 13 3 11"/>'),
   share: SVG('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
   save: SVG('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
@@ -1189,6 +1189,34 @@ class UIController {
     return v.trim().toLowerCase().replace(/\s+/g, '.').replace(/\.+/g, '.').replace(/^\.|\.$/g, '');
   }
 
+  // Parse a phrase that may carry altitude per draft-saywhere-geocoding-01:
+  //   a bare phrase, the spec "word.word.word[.checksum]:UNITS" form, a full
+  //   "urn:saywhere:LANG:...:UNITS" URN, or a shared URL/path (?alt= in metres).
+  // Returns { phrase, altitude } with altitude in metres (UNITS × step).
+  parsePhraseInput(raw) {
+    let s = String(raw || '').trim();
+    let altitude = null;
+    const step = this.getAltitudeStep();
+    // URL query form: ?alt=<metres>
+    const q = s.match(/[?&]alt=(-?\d+(?:\.\d+)?)/i);
+    if (q) altitude = parseFloat(q[1]);
+    s = s.replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]+/i, '');
+    const urn = s.match(/^urn:saywhere:[a-z]{2}:(.+)$/i);
+    if (urn) s = urn[1];
+    if (s.includes('/')) s = s.split('/').filter(Boolean).join('.'); // path → dotted
+    // Spec altitude: trailing ":<UNITS>" (unitless integer) → metres via step.
+    const u = s.match(/:(-?\d+)\s*$/);
+    if (u) { altitude = parseInt(u[1], 10) * step; s = s.replace(/:-?\d+\s*$/, ''); }
+    return { phrase: this.normalizePhrase(s), altitude };
+  }
+
+  // Phrase carrying the current altitude as spec UNITS (word.word.word:UNITS).
+  withAlt(phrase) {
+    if (!this._altitude) return phrase;
+    const units = Math.round(this._altitude / this.getAltitudeStep());
+    return units ? `${phrase}:${units}` : phrase;
+  }
+
   // Forward-geocode an address via OpenStreetMap Nominatim, then encode it.
   // Search-on-submit only (no per-keystroke autocomplete), throttled ≥1s and
   // cached — per Nominatim's usage policy.
@@ -1298,6 +1326,7 @@ class UIController {
       const lon = parseFloat(this.el.lon.value);
       const precision = parseInt(this.el.precision.value);
       const altitude = this.getAltitude();
+      this._altitude = altitude; // remembered so Copy/Share can include it
       const includeChecksum = this.el.checksum.checked;
       if (isNaN(lat) || isNaN(lon)) throw new Error('Enter a valid latitude and longitude.');
 
@@ -1327,9 +1356,16 @@ class UIController {
     try {
       this.clearError();
       this.stopDirections(); // showing a single place — drop any active route line
-      const phrase = this.normalizePhrase(this.el.phrase.value);
+      // Accept a bare phrase, a "phrase?alt=N", or a full shared URL.
+      const parsed = this.parsePhraseInput(this.el.phrase.value);
+      const phrase = parsed.phrase;
       if (!phrase) { this.el.results.innerHTML = ''; return; }
-      const altitude = this.getAltitude();
+      const altitude = parsed.altitude != null ? parsed.altitude : this.getAltitude();
+      if (parsed.altitude != null) {
+        this.el.altitude.value = parsed.altitude;
+        this.el.altitude.closest('details')?.setAttribute('open', '');
+      }
+      this._altitude = altitude;
       const result = this.decoder.decode(phrase, altitude);
       this.renderDecode(result, phrase);
       this._areaBounds = result.bounds;
@@ -1624,7 +1660,7 @@ class UIController {
 
   bindResultButtons() {
     this.el.results.querySelectorAll('.btn-copy').forEach((btn) => {
-      btn.addEventListener('click', () => this.copy(btn.dataset.phrase, btn));
+      btn.addEventListener('click', () => this.copy(this.withAlt(btn.dataset.phrase), btn));
     });
     this.el.results.querySelectorAll('.btn-copy-coords').forEach((btn) => {
       btn.addEventListener('click', () => this.copy(btn.dataset.coords, btn));
@@ -1689,7 +1725,8 @@ class UIController {
   async share(phrase) {
     // The phrase is already encoded in the URL path — don't also pass it as
     // `text`, or share targets concatenate the two into a malformed link.
-    const url = `${window.location.origin}/${phrase.split('.').join('/')}`;
+    const path = `${window.location.origin}/${phrase.split('.').join('/')}`;
+    const url = this._altitude ? `${path}?alt=${this._altitude}` : path;
     if (navigator.share) {
       try { await navigator.share({ title: 'SayWhere location', url }); return; } catch (_) { /* cancelled / unsupported */ }
     }
