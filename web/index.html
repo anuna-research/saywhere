@@ -185,9 +185,12 @@
       font-weight: 700;
       color: var(--accent);
     }
+    /* inline-block (NOT flex): iOS Safari shrinks an SVG that's a flex child. */
     .way-arrow {
-      display: inline-flex;
+      display: inline-block;
       flex: 0 0 auto;
+      width: 30px; height: 30px;
+      vertical-align: middle;
       transform-origin: 50% 50%;
       transition: transform .3s ease;
     }
