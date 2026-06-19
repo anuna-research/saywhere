@@ -934,7 +934,7 @@ class UIController {
   // the north-up map) alongside the distance + compass readout.
   updateWay(dist, bearing) {
     const arrow = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-      + '<path d="M12 2 L20 12 L15 12 L15 21 L9 21 L9 12 L4 12 Z"/></svg>';
+      + '<path d="M12 1 L23 12 L16 12 L16 23 L8 23 L8 12 L1 12 Z"/></svg>';
     const html = `<span class="way-arrow" style="transform:rotate(${Math.round(bearing)}deg)">${arrow}</span>`
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
     for (const el of [this.el.peekWay, this.el.wayfinding]) {
