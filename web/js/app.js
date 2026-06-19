@@ -345,9 +345,6 @@ const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const TILE_CACHE = 'saywhere-tiles-v1';
 const OFFLINE_OK = typeof caches !== 'undefined';
-// Offline download is gated on phrase granularity: 3 words ≈ 610 m is the
-// largest area sensible to cache at full detail; coarser phrases are refused.
-const MIN_OFFLINE_WORDS = 3;
 const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 // Slippy-map tile coordinates (Web Mercator).
@@ -360,7 +357,10 @@ const latToTileY = (lat, z) => {
 // A Leaflet tile layer that serves tiles from the Cache Storage API when
 // present (so saved areas work offline) and runtime-caches whatever it fetches.
 function createTileLayer(L) {
-  const base = { attribution: TILE_ATTR, maxZoom: 19, crossOrigin: true };
+  // OSM renders no real detail past z18 — z19 is the same data scaled. Cap the
+  // native zoom at 18 and let Leaflet upscale to 19, so we never fetch (or need
+  // to cache) the redundant z19 tiles. ~4x fewer tiles for the same picture.
+  const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true };
   if (!OFFLINE_OK) return L.tileLayer(TILE_URL, base);
 
   let cacheP = null;
@@ -548,10 +548,14 @@ class MapController {
   invalidate() { if (this.map) this.map.invalidateSize(); }
   getZoom() { return this.map ? this.map.getZoom() : 12; }
 
-  // Enumerate every tile covering `bounds`, from a zoom where the whole area is
-  // visible up to OSM's max detail (z19). Returns { tiles, minZoom, maxZoom }.
+  // Enumerate tiles covering `bounds` from a whole-area-visible zoom up to the
+  // deepest zoom that fits within a fixed tile budget. So small areas reach full
+  // street detail (z18) while large areas (e.g. a 2-word phrase) are saved as a
+  // coarser overview — any phrase is saveable, detail scales to area size.
+  // z18 is the deepest native OSM zoom (z19 is just upscaled), so we stop there.
   tilesForArea(bounds) {
-    const MAX_Z = 19;
+    const MAX_NATIVE = 18;
+    const BUDGET = 400; // tiles per save — bounded for OSM-policy friendliness
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const range = (z) => {
       const n = 1 << z;
@@ -563,30 +567,31 @@ class MapController {
       if (y1 < y0) [y0, y1] = [y1, y0];
       return [x0, x1, y0, y1];
     };
-    // Lowest zoom where the area roughly fits one tile (so you can see it whole),
-    // but always include down to z15 so zooming out offline isn't blank.
+    // Lowest zoom where the area roughly fits a tile (so it's visible whole),
+    // but never deeper than ~z15 as a floor so small areas keep some context.
     let fitZ = 3;
-    for (let z = MAX_Z; z >= 3; z--) {
+    for (let z = MAX_NATIVE; z >= 3; z--) {
       const [x0, x1, y0, y1] = range(z);
       if (x1 - x0 <= 1 && y1 - y0 <= 1) { fitZ = z; break; }
     }
-    const minZ = clamp(Math.min(fitZ, 15), 3, MAX_Z);
+    const minZ = clamp(Math.min(fitZ, 15), 3, MAX_NATIVE);
     const tiles = [];
-    for (let z = minZ; z <= MAX_Z; z++) {
+    let maxZoom = minZ;
+    for (let z = minZ; z <= MAX_NATIVE; z++) {
       const [x0, x1, y0, y1] = range(z);
+      const count = (x1 - x0 + 1) * (y1 - y0 + 1);
+      if (tiles.length && tiles.length + count > BUDGET) break; // always keep minZ
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([z, x, y]);
+      maxZoom = z;
     }
-    return { tiles, minZoom: minZ, maxZoom: MAX_Z };
+    return { tiles, minZoom: minZ, maxZoom };
   }
 
-  // Download all tiles for `bounds` (full detail, up to z19) into Cache Storage
-  // so the area works offline. Refuses areas too large to fetch responsibly
-  // (OSM tile-usage policy). onProgress(done, total) is optional.
+  // Download tiles for `bounds` into Cache Storage so the area works offline.
+  // Detail scales to area size (see tilesForArea). onProgress(done, total) opt.
   async downloadArea(bounds, onProgress) {
     if (!OFFLINE_OK) throw new Error('Offline caching is not supported here.');
-    const CAP = 1200; // ~neighbourhood at full zoom; bigger areas are refused
     const { tiles, minZoom, maxZoom } = this.tilesForArea(bounds);
-    if (tiles.length > CAP) return { tooMany: true, total: tiles.length, cap: CAP };
     const total = tiles.length;
     if (!total) return { total: 0 };
 
@@ -1026,7 +1031,6 @@ class UIController {
 
       const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
       this._areaBounds = decoded.bounds;
-      this._areaPrecision = precision;
       const newWords = result.phrases[precision - 1].split('.');
       const dur = fly ? this.flyDuration(newWords) : null;
       this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly, true, dur);
@@ -1052,7 +1056,6 @@ class UIController {
       const result = this.decoder.decode(phrase, altitude);
       this.renderDecode(result, phrase);
       this._areaBounds = result.bounds;
-      this._areaPrecision = result.precisionLevel;
       const newWords = phrase.split('.');
       const dur = fly ? this.flyDuration(newWords) : null;
       this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds, null, fly, true, dur);
@@ -1127,30 +1130,23 @@ class UIController {
     this.target = null;
     this._lastWords = null;
     this._areaBounds = null;
-    this._areaPrecision = null;
     this.resetPeek();
     this.clearError();
     this.map.clear();
     this.router.navigateToHome(true);
   }
 
-  // Save the current place's surrounding tiles for offline use.
+  // Save the current place's area for offline use. Detail scales to area size,
+  // so any phrase (even 1–2 words) is saveable — coarse areas as an overview.
   async downloadOffline(btn) {
     if (!OFFLINE_OK) { this.toast('Offline maps aren’t supported here'); return; }
     if (!this._areaBounds) return;
-    // Gate on phrase granularity — only small areas are reasonable (and policy-
-    // friendly) to prefetch at full detail.
-    if (this._areaPrecision != null && this._areaPrecision < MIN_OFFLINE_WORDS) {
-      this.toast(`Use a ${MIN_OFFLINE_WORDS}+ word phrase (smaller area) to save offline`);
-      return;
-    }
     const orig = btn.textContent;
     btn.disabled = true;
     try {
       const res = await this.map.downloadArea(this._areaBounds, (d, t) => {
         btn.textContent = `Saving ${Math.round((d / t) * 100)}%`;
       });
-      if (res.tooMany) { this.toast(`Area too large (${res.total} tiles) — try a more precise phrase`); btn.textContent = orig; btn.disabled = false; return; }
       if (!res.total) { this.toast('Nothing to save for this area'); btn.textContent = orig; btn.disabled = false; return; }
       btn.textContent = 'Saved ✓';
       btn.classList.add('copied');
