@@ -933,7 +933,8 @@ class UIController {
   // A small arrow pointing the bearing to the location (relative to north, i.e.
   // the north-up map) alongside the distance + compass readout.
   updateWay(dist, bearing) {
-    const arrow = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    // Explicit width/height (not just CSS %) so iOS Safari sizes the SVG.
+    const arrow = '<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
       + '<path d="M12 1 L23 12 L16 12 L16 23 L8 23 L8 12 L1 12 Z"/></svg>';
     const html = `<span class="way-arrow" style="transform:rotate(${Math.round(bearing)}deg)">${arrow}</span>`
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
