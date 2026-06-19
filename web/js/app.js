@@ -869,6 +869,7 @@ class UIController {
       paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'), paneSaved: $('pane-saved'),
       savedList: $('saved-list'),
       routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
+      routeFromSuggest: $('route-from-suggest'), routeToSuggest: $('route-to-suggest'),
       peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
       wayfinding: $('wayfinding'),
     };
@@ -986,10 +987,19 @@ class UIController {
 
     this.el.searchBtn.addEventListener('click', () => this.handleSearch());
 
-    // Typeahead over saved locations.
-    this.el.address.addEventListener('input', () => this.updateSuggest());
-    this.el.address.addEventListener('focus', () => this.updateSuggest());
-    this.el.address.addEventListener('blur', () => setTimeout(() => this.hideSuggest(), 150));
+    // Saved-location typeahead on the search box and both route fields.
+    this.attachSuggest(this.el.address, this.el.addressSuggest, (phrase) => {
+      this.el.address.value = '';
+      this.openSaved(phrase);
+    });
+    this.attachSuggest(this.el.routeFrom, this.el.routeFromSuggest, (phrase) => {
+      this.el.routeFrom.value = this.labelFor(phrase);
+      this.runRoute(true);
+    });
+    this.attachSuggest(this.el.routeTo, this.el.routeToSuggest, (phrase) => {
+      this.el.routeTo.value = this.labelFor(phrase);
+      this.runRoute(true);
+    });
 
     // Split a pasted "lat, lon" pair across the two coordinate fields. Handled
     // on paste because a type=number field rejects the comma'd string outright.
@@ -1185,7 +1195,7 @@ class UIController {
 
     // Exact saved-label match → navigate to that saved place (no geocoding).
     const labelHit = (this.saved || []).find((sv) => sv.label && sv.label.toLowerCase() === q.toLowerCase());
-    if (labelHit) { this.el.address.value = ''; this.hideSuggest(); this.openSaved(labelHit.phrase); return; }
+    if (labelHit) { this.el.address.value = ''; if (this.el.addressSuggest) this.el.addressSuggest.hidden = true; this.openSaved(labelHit.phrase); return; }
 
     if (!this._geoCache) this._geoCache = new Map();
 
@@ -1226,32 +1236,43 @@ class UIController {
     }
   }
 
-  // Typeahead: show saved locations matching the search text.
-  updateSuggest() {
-    const q = this.el.address.value.trim().toLowerCase();
-    if (!q || !this.saved || !this.saved.length) { this.hideSuggest(); return; }
-    const matches = this.saved.filter((sv) =>
-      (sv.label && sv.label.toLowerCase().includes(q)) || sv.phrase.toLowerCase().includes(q)).slice(0, 6);
-    if (!matches.length) { this.hideSuggest(); return; }
-    this.el.addressSuggest.innerHTML = matches.map((sv) => `
-      <li data-phrase="${sv.phrase}">
-        <span class="sg-label">${sv.label ? this.esc(sv.label) : sv.phrase}</span>
-        <span class="sg-phrase">${sv.phrase}</span>
-      </li>`).join('');
-    // mousedown fires before the input's blur, so the pick isn't lost.
-    this.el.addressSuggest.querySelectorAll('li').forEach((li) =>
-      li.addEventListener('mousedown', (e) => { e.preventDefault(); this.pickSuggest(li.dataset.phrase); }));
-    this.el.addressSuggest.hidden = false;
+  // Reusable saved-location typeahead for a text input + a <ul> dropdown.
+  attachSuggest(input, listEl, onPick) {
+    if (!input || !listEl) return;
+    const hide = () => { listEl.hidden = true; listEl.innerHTML = ''; };
+    const render = () => {
+      const q = input.value.trim().toLowerCase();
+      const matches = (!q || !this.saved || !this.saved.length) ? [] : this.saved.filter((sv) =>
+        (sv.label && sv.label.toLowerCase().includes(q)) || sv.phrase.toLowerCase().includes(q)).slice(0, 6);
+      if (!matches.length) { hide(); return; }
+      listEl.innerHTML = matches.map((sv) => `
+        <li data-phrase="${sv.phrase}">
+          <span class="sg-label">${sv.label ? this.esc(sv.label) : sv.phrase}</span>
+          <span class="sg-phrase">${sv.phrase}</span>
+        </li>`).join('');
+      // mousedown fires before the input's blur, so the pick isn't lost.
+      listEl.querySelectorAll('li').forEach((li) => li.addEventListener('mousedown', (e) => {
+        e.preventDefault(); hide(); onPick(li.dataset.phrase);
+      }));
+      listEl.hidden = false;
+    };
+    input.addEventListener('input', render);
+    input.addEventListener('focus', render);
+    input.addEventListener('blur', () => setTimeout(hide, 150));
   }
 
-  hideSuggest() {
-    if (this.el.addressSuggest) { this.el.addressSuggest.hidden = true; this.el.addressSuggest.innerHTML = ''; }
+  // Friendly name for a saved phrase (its label, or the phrase itself).
+  labelFor(phrase) {
+    const s = (this.saved || []).find((x) => x.phrase === phrase);
+    return s && s.label ? s.label : phrase;
   }
 
-  pickSuggest(phrase) {
-    this.el.address.value = '';
-    this.hideSuggest();
-    this.openSaved(phrase);
+  // Resolve a route field value (a saved label or a raw phrase) to a phrase.
+  resolveRouteValue(v) {
+    const t = String(v || '').trim();
+    if (!t) return '';
+    const hit = (this.saved || []).find((s) => s.label && s.label.toLowerCase() === t.toLowerCase());
+    return hit ? hit.phrase : this.normalizePhrase(t);
   }
 
   /* ---- Actions ---- */
@@ -1336,8 +1357,8 @@ class UIController {
     try {
       this.clearError();
       this.stopDirections(); // route owns the map line + readout from here
-      const from = this.normalizePhrase(this.el.routeFrom.value);
-      const to = this.normalizePhrase(this.el.routeTo.value);
+      const from = this.resolveRouteValue(this.el.routeFrom.value); // saved label or phrase
+      const to = this.resolveRouteValue(this.el.routeTo.value);
       if (!from || !to) { this.el.results.innerHTML = ''; this.resetPeek(); this.map.clear(); return; }
 
       const a = this.decoder.decode(from);
@@ -1361,8 +1382,8 @@ class UIController {
 
   debouncedRoute() {
     clearTimeout(this._routeTimer);
-    const f = this.normalizePhrase(this.el.routeFrom.value);
-    const t = this.normalizePhrase(this.el.routeTo.value);
+    const f = this.resolveRouteValue(this.el.routeFrom.value);
+    const t = this.resolveRouteValue(this.el.routeTo.value);
     if (!f || !t) return;
     this._routeTimer = setTimeout(() => {
       if (this.decoder.validatePhrase(f).valid && this.decoder.validatePhrase(t).valid) this.runRoute();
@@ -1540,11 +1561,20 @@ class UIController {
           <span class="route-bear"><span class="way-arrow" style="transform:rotate(${bearing.toFixed(0)}deg)">↑</span> ${compass16(bearing)} · ${Math.round(bearing)}°</span>
         </div>
         <dl class="coords">
-          <dt>From</dt><dd><code>${from}</code></dd>
-          <dt>To</dt><dd><code>${to}</code></dd>
+          <dt>From</dt><dd>${this.routeEndpointHtml(from)}</dd>
+          <dt>To</dt><dd>${this.routeEndpointHtml(to)}</dd>
         </dl>
       </div>
     `;
+  }
+
+  // Show a route endpoint as its saved label (with the phrase beneath) or just
+  // the phrase if it isn't saved.
+  routeEndpointHtml(phrase) {
+    const s = (this.saved || []).find((x) => x.phrase === phrase);
+    return s && s.label
+      ? `${this.esc(s.label)}<br><code>${phrase}</code>`
+      : `<code>${phrase}</code>`;
   }
 
   precisionRow(phrase, index) {

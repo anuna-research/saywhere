@@ -596,13 +596,15 @@
 
       <!-- Route (phrase → phrase) -->
       <div id="pane-route" role="tabpanel" hidden>
-        <p class="hint">Distance &amp; heading between two SayWhere phrases — straight line, no GPS needed.</p>
+        <p class="hint">Distance &amp; heading between two places — phrases or your saved labels. Straight line, no GPS.</p>
         <label class="field">From
-          <input type="text" id="route-from" placeholder="grape.column.hip" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+          <input type="text" id="route-from" placeholder="phrase or saved label" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
         </label>
+        <ul id="route-from-suggest" class="suggest" hidden></ul>
         <label class="field">To
-          <input type="text" id="route-to" placeholder="kit.puzzle.marine" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+          <input type="text" id="route-to" placeholder="phrase or saved label" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
         </label>
+        <ul id="route-to-suggest" class="suggest" hidden></ul>
         <div class="btn-row">
           <button type="button" id="route-btn" class="primary">Show route</button>
           <button type="button" id="route-swap" class="secondary">Swap</button>
