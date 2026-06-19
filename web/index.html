@@ -107,7 +107,12 @@
     }
     #locate-fab:active { transform: scale(.92); }
     #locate-fab svg { width: 24px; height: 24px; }
-    #locate-fab.loading svg { animation: spin .8s linear infinite; }
+    #locate-fab.loading .fab-locate { animation: spin .8s linear infinite; }
+    /* Heading-arrow mode while navigating */
+    #locate-fab .fab-arrow { display: none; transform-origin: 50% 50%; transition: transform .2s ease; }
+    #locate-fab.navigating { background: var(--accent); color: #fff; }
+    #locate-fab.navigating .fab-locate { display: none; }
+    #locate-fab.navigating .fab-arrow { display: block; }
     @media (min-width: 768px) {
       #locate-fab { bottom: 24px; right: 24px; }
     }
@@ -519,11 +524,14 @@
   <div id="map" role="application" aria-label="Interactive map"></div>
   <div id="map-skeleton" aria-hidden="true"><div class="spinner"></div></div>
 
-  <!-- Locate FAB -->
+  <!-- Locate FAB (shows a heading arrow while Directions is active) -->
   <button id="locate-fab" type="button" aria-label="Use my location" title="Use my location">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg class="fab-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="3"></circle>
       <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+    </svg>
+    <svg class="fab-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 3l6 16-6-3.6L6 19z"></path>
     </svg>
   </button>
 
