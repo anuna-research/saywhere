@@ -411,8 +411,28 @@
     .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
     .phrase-primary .csum { color: var(--text-2); }
     .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
-    .more-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .more-actions[hidden] { display: none; }
+    /* Icon action buttons */
+    .icon-btn {
+      width: 44px; height: 44px;
+      display: grid; place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    .icon-btn svg { width: 20px; height: 20px; }
+    .icon-btn:active { background: var(--bg-3); }
+    .icon-btn.btn-copy, .icon-btn.active { background: var(--accent); color: #fff; border-color: transparent; }
+    .icon-btn.copied { background: var(--bg-2); color: var(--ok); border-color: var(--ok); }
+    .icon-btn:disabled { opacity: .6; cursor: default; }
+    .icon-btn.loading svg { display: none; }
+    .icon-btn.loading::before {
+      content: ""; width: 18px; height: 18px;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin .8s linear infinite;
+    }
     /* On mobile the phrase already shows in the peek bar — don't repeat it. */
     @media (max-width: 767px) { #results .phrase-primary { display: none; } }
     .save-form { display: flex; gap: 8px; margin-top: 10px; }
@@ -429,7 +449,6 @@
     .btn-ghost { background: transparent; color: var(--text); text-decoration: none; display: inline-block; }
     .btn-ghost:active { background: var(--bg-3); }
     .btn-directions.active { background: var(--accent); color: #fff; border-color: transparent; }
-    .btn-more.active { background: var(--bg-3); }
 
     dd.result-address { line-height: 1.4; word-break: break-word; }
 

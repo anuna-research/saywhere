@@ -357,6 +357,16 @@ const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">Open
 const TILE_CACHE = 'saywhere-tiles-v1';
 const OFFLINE_OK = typeof caches !== 'undefined';
 const SAVED_KEY = 'saywhere:saved';
+
+// Inline action icons (Feather-style; sized via CSS).
+const SVG = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const ICONS = {
+  copy: SVG('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  directions: SVG('<polygon points="3 11 22 2 13 21 11 13 3 11"/>'),
+  share: SVG('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
+  save: SVG('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
+  cache: SVG('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+};
 const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 // Slippy-map tile coordinates (Web Mercator).
@@ -939,8 +949,9 @@ class UIController {
   updateDirectionsButton(active) {
     const b = this.el.results.querySelector('.btn-directions');
     if (!b) return;
-    b.textContent = active ? 'Stop' : 'Directions';
     b.classList.toggle('active', active);
+    b.title = active ? 'Stop directions' : 'Directions';
+    b.setAttribute('aria-label', b.title);
   }
 
   // Update the pinned peek bar (the words shown while the sheet is minimised).
@@ -1126,8 +1137,9 @@ class UIController {
 
   updateSaveButton(btn) {
     const on = this.isSaved(btn.dataset.phrase);
-    btn.textContent = on ? 'Saved ★' : 'Save';
     btn.classList.toggle('active', on);
+    btn.title = on ? 'Saved (tap to remove)' : 'Save';
+    btn.setAttribute('aria-label', btn.title);
   }
 
   renderSaved() {
@@ -1414,20 +1426,20 @@ class UIController {
   async downloadOffline(btn) {
     if (!OFFLINE_OK) { this.toast('Offline maps aren’t supported here'); return; }
     if (!this._areaBounds) return;
-    const orig = btn.textContent;
     btn.disabled = true;
+    btn.classList.add('loading');
     try {
       const res = await this.map.downloadArea(this._areaBounds, (d, t) => {
-        btn.textContent = `Saving ${Math.round((d / t) * 100)}%`;
+        btn.title = `Caching ${Math.round((d / t) * 100)}%`;
       });
-      if (!res.total) { this.toast('Nothing to cache for this area'); btn.textContent = orig; btn.disabled = false; return; }
-      btn.textContent = 'Cached ✓';
+      btn.classList.remove('loading');
+      if (!res.total) { this.toast('Nothing to cache for this area'); btn.disabled = false; btn.title = 'Cache area for offline'; return; }
       btn.classList.add('copied');
       this.toast(`Cached ${res.total} tiles up to z${res.maxZoom} for offline`);
-      setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); btn.disabled = false; }, 2500);
+      setTimeout(() => { btn.classList.remove('copied'); btn.disabled = false; btn.title = 'Cache area for offline'; }, 2000);
     } catch (_) {
+      btn.classList.remove('loading');
       this.toast('Offline download failed');
-      btn.textContent = orig;
       btn.disabled = false;
     }
   }
@@ -1504,14 +1516,11 @@ class UIController {
           <code>${this.highlight(primary)}</code>
         </div>
         <div class="result-actions">
-          <button type="button" class="btn-copy" data-phrase="${primary}">Copy</button>
-          <button type="button" class="btn-ghost btn-share" data-phrase="${primary}">Share</button>
-          <button type="button" class="btn-ghost btn-save" data-phrase="${primary}">Save</button>
-          <button type="button" class="btn-ghost btn-more">More</button>
-        </div>
-        <div class="more-actions" hidden>
-          <button type="button" class="btn-ghost btn-directions">Directions</button>
-          <button type="button" class="btn-ghost btn-offline">Cache area</button>
+          <button type="button" class="icon-btn btn-copy" data-phrase="${primary}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
+          <button type="button" class="icon-btn btn-directions" aria-label="Directions" title="Directions">${ICONS.directions}</button>
+          <button type="button" class="icon-btn btn-share" data-phrase="${primary}" aria-label="Share" title="Share">${ICONS.share}</button>
+          <button type="button" class="icon-btn btn-save" data-phrase="${primary}" aria-label="Save" title="Save">${ICONS.save}</button>
+          <button type="button" class="icon-btn btn-offline" aria-label="Cache area for offline" title="Cache area for offline">${ICONS.cache}</button>
         </div>
         <form class="save-form" hidden>
           <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
@@ -1539,14 +1548,11 @@ class UIController {
         <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(phrase)}</code></div>
         ${checksum}
         <div class="result-actions">
-          <button type="button" class="btn-copy" data-phrase="${phrase}">Copy</button>
-          <button type="button" class="btn-ghost btn-share" data-phrase="${phrase}">Share</button>
-          <button type="button" class="btn-ghost btn-save" data-phrase="${phrase}">Save</button>
-          <button type="button" class="btn-ghost btn-more">More</button>
-        </div>
-        <div class="more-actions" hidden>
-          <button type="button" class="btn-ghost btn-directions">Directions</button>
-          <button type="button" class="btn-ghost btn-offline">Cache area</button>
+          <button type="button" class="icon-btn btn-copy" data-phrase="${phrase}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
+          <button type="button" class="icon-btn btn-directions" aria-label="Directions" title="Directions">${ICONS.directions}</button>
+          <button type="button" class="icon-btn btn-share" data-phrase="${phrase}" aria-label="Share" title="Share">${ICONS.share}</button>
+          <button type="button" class="icon-btn btn-save" data-phrase="${phrase}" aria-label="Save" title="Save">${ICONS.save}</button>
+          <button type="button" class="icon-btn btn-offline" aria-label="Cache area for offline" title="Cache area for offline">${ICONS.cache}</button>
         </div>
         <form class="save-form" hidden>
           <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
@@ -1640,14 +1646,6 @@ class UIController {
       this.updateSaveButton(btn);
       btn.addEventListener('click', () => this.onSaveClick(btn));
     });
-    const moreBtn = this.el.results.querySelector('.btn-more');
-    const moreActions = this.el.results.querySelector('.more-actions');
-    if (moreBtn && moreActions) {
-      moreBtn.addEventListener('click', () => {
-        moreActions.hidden = !moreActions.hidden;
-        moreBtn.classList.toggle('active', !moreActions.hidden);
-      });
-    }
     const saveForm = this.el.results.querySelector('.save-form');
     if (saveForm) {
       saveForm.addEventListener('submit', (e) => { e.preventDefault(); this.confirmSave(saveForm); });
