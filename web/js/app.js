@@ -942,7 +942,8 @@ class UIController {
     if (!a.length) return 1.0; // no previous location → default
     let k = 0;
     while (k < a.length && k < b.length && a[k] === b[k]) k++;
-    return Math.max(0.35, Math.min(1.5, 1.5 - k * 0.3)); // 0→1.5s, 2→0.9s, 3→0.6s, 4→0.35s
+    const byShared = [1.5, 1.1, 0.8, 0.45, 0.35, 0.3]; // shared words → seconds
+    return byShared[Math.min(k, byShared.length - 1)];
   }
 
   bind() {
