@@ -573,6 +573,7 @@ class MapController {
 
   invalidate() { if (this.map) this.map.invalidateSize(); }
   getZoom() { return this.map ? this.map.getZoom() : 12; }
+  recenter(lat, lon) { if (this.map) this.map.panTo([lat, lon]); }
 
   // Current view as a Nominatim viewbox string (left,top,right,bottom) to bias
   // search results toward what the user is looking at.
@@ -876,7 +877,7 @@ class UIController {
       checksum: $('include-checksum'),
       altitude: $('altitude'), altitudeStep: $('altitude-step'),
       encodeBtn: $('encode-btn'), decodeBtn: $('decode-btn'),
-      locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
+      locateBtn: $('locate-btn'), locateFab: $('locate-fab'), fabArrow: document.querySelector('#locate-fab .fab-arrow'), clearBtn: $('clear-btn'),
       results: $('results'), error: $('error'),
       address: $('address'), searchBtn: $('search-btn'), addressSuggest: $('address-suggest'),
       tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'), tabSaved: $('tab-saved'),
@@ -903,10 +904,12 @@ class UIController {
     if (!navigator.geolocation) { this.showError('Geolocation is not supported by your browser.'); return; }
     this._dirFirst = true;
     this.updateDirectionsButton(true);
+    this.el.locateFab.classList.add('navigating');
     this.startCompass(); // called from the button click → can request iOS permission
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        this.me = me;
         const { dist, bearing } = distanceBearing(me.lat, me.lon, this.target.lat, this.target.lon);
         this.map.setRoute(me.lat, me.lon, this.target.lat, this.target.lon, this._dirFirst);
         this._dirFirst = false;
@@ -927,6 +930,8 @@ class UIController {
   stopDirections() {
     if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
     this.stopCompass();
+    this.me = null;
+    this.el.locateFab.classList.remove('navigating');
     this.map.clearRoute();
     this.clearWay();
     this.updateDirectionsButton(false);
@@ -934,8 +939,10 @@ class UIController {
 
   updateWay(dist, bearing) {
     this._bearing = bearing;
-    const html = `<span class="way-arrow">↑</span>`
-      + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
+    // While navigating, the heading arrow lives on the locate FAB; the readout
+    // is text only. For a static Route, keep the (north-relative) inline arrow.
+    const arrow = this.watchId !== null ? '' : '<span class="way-arrow">↑</span>';
+    const html = `${arrow}${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
     for (const el of [this.el.peekWay, this.el.wayfinding]) {
       if (!el) continue;
       el.innerHTML = html;
@@ -950,11 +957,18 @@ class UIController {
   // otherwise relative to north (map-up).
   updateArrow() {
     if (this._bearing == null) return;
-    const useHeading = this.watchId !== null && this._heading != null;
-    const rot = (((useHeading ? this._bearing - this._heading : this._bearing) % 360) + 360) % 360;
+    // Inline readout arrow (Route): north-relative.
+    const north = (((this._bearing) % 360) + 360) % 360;
     for (const el of [this.el.peekWay, this.el.wayfinding]) {
       const a = el && el.querySelector('.way-arrow');
-      if (a) a.style.transform = `rotate(${rot.toFixed(0)}deg)`;
+      if (a) a.style.transform = `rotate(${north.toFixed(0)}deg)`;
+    }
+    // FAB arrow (Directions): relative to where the phone faces when we have a
+    // compass heading, else north-relative.
+    if (this.watchId !== null && this.el.fabArrow) {
+      const base = this._heading != null ? this._bearing - this._heading : this._bearing;
+      const rot = ((base % 360) + 360) % 360;
+      this.el.fabArrow.style.transform = `rotate(${rot.toFixed(0)}deg)`;
     }
   }
 
@@ -1050,7 +1064,12 @@ class UIController {
     this.el.decodeBtn.addEventListener('click', () => this.handleDecode(true));
     this.el.clearBtn.addEventListener('click', () => this.handleClear());
     this.el.locateBtn.addEventListener('click', () => this.handleUseLocation());
-    this.el.locateFab.addEventListener('click', () => this.handleUseLocation());
+    this.el.locateFab.addEventListener('click', () => {
+      // While navigating the FAB is a heading indicator → recenter on you,
+      // don't re-locate (which would reset the destination).
+      if (this.watchId !== null && this.me) this.map.recenter(this.me.lat, this.me.lon);
+      else this.handleUseLocation();
+    });
 
     this.el.searchBtn.addEventListener('click', () => this.handleSearch());
 
