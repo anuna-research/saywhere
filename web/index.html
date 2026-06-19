@@ -208,6 +208,8 @@
       transition: color .15s, border-color .15s;
     }
     .peek-copy.copied { color: var(--ok); border-color: var(--ok); }
+    /* A `display` rule on these elements would otherwise defeat [hidden]. */
+    .peek-copy[hidden], .peek-way[hidden] { display: none; }
     @media (min-width: 768px) {
       .sheet-peek { display: none; }
     }
@@ -409,6 +411,10 @@
     .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
     .phrase-primary .csum { color: var(--text-2); }
     .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .more-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .more-actions[hidden] { display: none; }
+    /* On mobile the phrase already shows in the peek bar — don't repeat it. */
+    @media (max-width: 767px) { #results .phrase-primary { display: none; } }
     .save-form { display: flex; gap: 8px; margin-top: 10px; }
     .save-form[hidden] { display: none; }
     .save-label { flex: 1 1 auto; margin-top: 0; }
@@ -423,6 +429,7 @@
     .btn-ghost { background: transparent; color: var(--text); text-decoration: none; display: inline-block; }
     .btn-ghost:active { background: var(--bg-3); }
     .btn-directions.active { background: var(--accent); color: #fff; border-color: transparent; }
+    .btn-more.active { background: var(--bg-3); }
 
     dd.result-address { line-height: 1.4; word-break: break-word; }
 
@@ -519,8 +526,8 @@
       </div>
 
       <div class="tabs" role="tablist">
-        <button id="tab-encode" role="tab" aria-selected="true" class="active">Encode</button>
-        <button id="tab-decode" role="tab" aria-selected="false">Decode</button>
+        <button id="tab-encode" role="tab" aria-selected="true" class="active">To words</button>
+        <button id="tab-decode" role="tab" aria-selected="false">To place</button>
         <button id="tab-route" role="tab" aria-selected="false">Route</button>
         <button id="tab-saved" role="tab" aria-selected="false">Saved</button>
       </div>
@@ -530,16 +537,17 @@
       <!-- Wayfinding readout (desktop; mobile uses the peek bar) -->
       <div id="wayfinding" class="wayfinding" hidden></div>
 
+      <!-- Results (the current location/route — shown above the input forms) -->
+      <div id="results"></div>
+
       <!-- Encode -->
       <div id="pane-encode" role="tabpanel">
-        <p class="hint">Search an address, tap the map, use your location, or type coordinates.</p>
-        <label class="field" for="address">Find a place or address</label>
+        <label class="field" for="address">Find a place, address, saved label, or coordinates</label>
         <div class="search-row">
-          <input type="text" id="address" placeholder="e.g. Eiffel Tower, a saved label, or -33.88, 151.13" autocapitalize="off" autocomplete="off">
+          <input type="text" id="address" placeholder="e.g. Eiffel Tower, Home, or -33.88, 151.13" autocapitalize="off" autocomplete="off">
           <button type="button" id="search-btn" class="primary">Search</button>
         </div>
         <ul id="address-suggest" class="suggest" hidden></ul>
-        <p class="hint">Address search queries OpenStreetMap (your text leaves the browser).</p>
         <div class="row">
           <label class="field">Latitude
             <input type="number" id="latitude" placeholder="40.7128" step="0.000001" min="-90" max="90" inputmode="decimal">
@@ -615,9 +623,6 @@
       <div id="pane-saved" role="tabpanel" hidden>
         <div id="saved-list"></div>
       </div>
-
-      <!-- Results -->
-      <div id="results"></div>
 
       <div class="footer-links">
         Encoding & decoding stay in your browser · address search & map tiles use OpenStreetMap · no tracking.<br>

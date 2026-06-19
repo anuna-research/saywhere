@@ -1070,6 +1070,8 @@ class UIController {
       this.el.routeTo.value = this._lastPhrase;
     }
     if (mode === 'saved') this.renderSaved();
+    // Results panel is the "current location/route" — irrelevant on the Saved list.
+    this.el.results.hidden = (mode === 'saved');
     this.clearError();
   }
 
@@ -1503,8 +1505,11 @@ class UIController {
         </div>
         <div class="result-actions">
           <button type="button" class="btn-copy" data-phrase="${primary}">Copy</button>
-          <button type="button" class="btn-ghost btn-save" data-phrase="${primary}">Save</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${primary}">Share</button>
+          <button type="button" class="btn-ghost btn-save" data-phrase="${primary}">Save</button>
+          <button type="button" class="btn-ghost btn-more">More</button>
+        </div>
+        <div class="more-actions" hidden>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
           <button type="button" class="btn-ghost btn-offline">Cache area</button>
         </div>
@@ -1535,8 +1540,11 @@ class UIController {
         ${checksum}
         <div class="result-actions">
           <button type="button" class="btn-copy" data-phrase="${phrase}">Copy</button>
-          <button type="button" class="btn-ghost btn-save" data-phrase="${phrase}">Save</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${phrase}">Share</button>
+          <button type="button" class="btn-ghost btn-save" data-phrase="${phrase}">Save</button>
+          <button type="button" class="btn-ghost btn-more">More</button>
+        </div>
+        <div class="more-actions" hidden>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
           <button type="button" class="btn-ghost btn-offline">Cache area</button>
         </div>
@@ -1632,6 +1640,14 @@ class UIController {
       this.updateSaveButton(btn);
       btn.addEventListener('click', () => this.onSaveClick(btn));
     });
+    const moreBtn = this.el.results.querySelector('.btn-more');
+    const moreActions = this.el.results.querySelector('.more-actions');
+    if (moreBtn && moreActions) {
+      moreBtn.addEventListener('click', () => {
+        moreActions.hidden = !moreActions.hidden;
+        moreBtn.classList.toggle('active', !moreActions.hidden);
+      });
+    }
     const saveForm = this.el.results.querySelector('.save-form');
     if (saveForm) {
       saveForm.addEventListener('submit', (e) => { e.preventDefault(); this.confirmSave(saveForm); });
