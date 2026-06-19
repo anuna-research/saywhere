@@ -1,0 +1,1179 @@
+/**
+ * app.js — SayWhere single-file application
+ *
+ * Buildless, no-dependency bundle. Combines geohash, checksum, wordlist,
+ * encoder, decoder, map and UI into one module to avoid an ES-module request
+ * waterfall. Leaflet is loaded lazily so the UI is interactive immediately.
+ *
+ * Core encode/decode/geohash/checksum logic is preserved verbatim from the
+ * original modules (RFC-SAYWHERE-001).
+ */
+
+/* ============================================================
+ * Geohash
+ * ============================================================ */
+const BASE32_ALPHABET = '0123456789bcdefghjkmnpqrstuvwxyz';
+const base32CharToIndex = (c) => BASE32_ALPHABET.indexOf(c);
+const base32IndexToChar = (i) => BASE32_ALPHABET[i];
+
+function geohashEncode(latitude, longitude, precision) {
+  let latMin = -90, latMax = 90, lonMin = -180, lonMax = 180;
+  const bits = [];
+  let isLongitude = true;
+  const totalBits = precision * 5;
+  for (let i = 0; i < totalBits; i++) {
+    if (isLongitude) {
+      const mid = (lonMin + lonMax) / 2;
+      if (longitude > mid) { bits.push(1); lonMin = mid; } else { bits.push(0); lonMax = mid; }
+    } else {
+      const mid = (latMin + latMax) / 2;
+      if (latitude > mid) { bits.push(1); latMin = mid; } else { bits.push(0); latMax = mid; }
+    }
+    isLongitude = !isLongitude;
+  }
+  let result = '';
+  for (let i = 0; i < bits.length; i += 5) {
+    const value = bits.slice(i, i + 5).reduce((acc, bit) => (acc << 1) | bit, 0);
+    result += base32IndexToChar(value);
+  }
+  return result;
+}
+
+function geohashDecode(geohash) {
+  let latMin = -90, latMax = 90, lonMin = -180, lonMax = 180;
+  let isLongitude = true;
+  for (const char of geohash) {
+    const index = base32CharToIndex(char);
+    if (index === -1) throw new Error(`Invalid geohash character: ${char}`);
+    for (let mask = 16; mask > 0; mask >>= 1) {
+      const bit = (index & mask) ? 1 : 0;
+      if (isLongitude) {
+        const mid = (lonMin + lonMax) / 2;
+        if (bit === 1) lonMin = mid; else lonMax = mid;
+      } else {
+        const mid = (latMin + latMax) / 2;
+        if (bit === 1) latMin = mid; else latMax = mid;
+      }
+      isLongitude = !isLongitude;
+    }
+  }
+  return {
+    latitude: (latMin + latMax) / 2,
+    longitude: (lonMin + lonMax) / 2,
+    latError: (latMax - latMin) / 2,
+    lonError: (lonMax - lonMin) / 2,
+  };
+}
+
+function geohashBounds(geohash) {
+  const d = geohashDecode(geohash);
+  return {
+    north: d.latitude + d.latError,
+    south: d.latitude - d.latError,
+    east: d.longitude + d.lonError,
+    west: d.longitude - d.lonError,
+  };
+}
+
+/* ============================================================
+ * Checksum (per-word parity + optional CRC-8 terminal word)
+ * ============================================================ */
+function popcount(n) { let c = 0; while (n > 0) { c += n & 1; n >>= 1; } return c; }
+function computeWordWithParity(chunkValue) { return (chunkValue << 1) | (popcount(chunkValue) % 2); }
+function validateWordParity(wordIndex) {
+  const storedParity = wordIndex & 1;
+  const chunkValue = wordIndex >> 1;
+  return storedParity === (popcount(chunkValue) % 2);
+}
+function extractChunkFromWordIndex(wordIndex) { return wordIndex >> 1; }
+
+const CHECKSUM_32 = [
+  'red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'brown',
+  'black', 'white', 'gray', 'silver', 'gold', 'bronze', 'cyan', 'magenta',
+  'cat', 'dog', 'fox', 'bear', 'lion', 'wolf', 'eagle', 'hawk',
+  'deer', 'fish', 'frog', 'snake', 'owl', 'crow', 'seal', 'whale',
+];
+
+const CRC8_TABLE = new Uint8Array([
+  0, 7, 14, 9, 28, 27, 18, 21, 56, 63, 54, 49, 36, 35, 42, 45,
+  112, 119, 126, 121, 108, 107, 98, 101, 72, 79, 70, 65, 84, 83, 90, 93,
+  224, 231, 238, 233, 252, 251, 242, 245, 216, 223, 214, 209, 196, 195, 202, 205,
+  144, 151, 158, 153, 140, 139, 130, 133, 168, 175, 166, 161, 180, 179, 186, 189,
+  199, 192, 201, 206, 219, 220, 213, 210, 255, 248, 241, 246, 227, 228, 237, 234,
+  183, 176, 185, 190, 171, 172, 165, 162, 143, 136, 129, 134, 147, 148, 157, 154,
+  39, 32, 41, 46, 59, 60, 53, 50, 31, 24, 17, 22, 3, 4, 13, 10,
+  87, 80, 89, 94, 75, 76, 69, 66, 111, 104, 97, 102, 115, 116, 125, 122,
+  137, 142, 135, 128, 149, 146, 155, 156, 177, 182, 191, 184, 173, 170, 163, 164,
+  249, 254, 247, 240, 229, 226, 235, 236, 193, 198, 207, 200, 221, 218, 211, 212,
+  105, 110, 103, 96, 117, 114, 123, 124, 81, 86, 95, 88, 77, 74, 67, 68,
+  25, 30, 23, 16, 5, 2, 11, 12, 33, 38, 47, 40, 61, 58, 51, 52,
+  78, 73, 64, 71, 82, 85, 92, 91, 118, 113, 120, 127, 106, 109, 100, 99,
+  62, 57, 48, 55, 34, 37, 44, 43, 6, 1, 8, 15, 26, 29, 20, 19,
+  174, 169, 160, 167, 178, 181, 188, 187, 150, 145, 152, 159, 138, 141, 132, 131,
+  222, 217, 208, 215, 194, 197, 204, 203, 230, 225, 232, 239, 250, 253, 244, 243,
+]);
+
+function crc8Bytes(bytes, init = 255) {
+  let crc = init;
+  for (let i = 0; i < bytes.length; i++) crc = CRC8_TABLE[crc ^ bytes[i]];
+  return crc;
+}
+
+function computeTerminalChecksumCRC8(wordIndices) {
+  const numBytes = Math.ceil((11 * wordIndices.length) / 8);
+  const bytes = new Uint8Array(numBytes);
+  let bitPos = 0;
+  for (const idx of wordIndices) {
+    for (let b = 0; b < 11; b++) {
+      const bitVal = (idx >> (10 - b)) & 1;
+      const byteIdx = Math.floor((bitPos + b) / 8);
+      const bitInByte = (bitPos + b) % 8;
+      bytes[byteIdx] |= bitVal << (7 - bitInByte);
+    }
+    bitPos += 11;
+  }
+  return crc8Bytes(bytes, 255) % 32;
+}
+
+const isChecksumWord = (w) => CHECKSUM_32.includes(w.toLowerCase());
+function getChecksumWord(index) {
+  if (index < 0 || index >= 32) throw new Error(`Checksum index out of range: ${index}`);
+  return CHECKSUM_32[index];
+}
+function validateTerminalChecksum(wordIndices, providedChecksum) {
+  const provided = providedChecksum.toLowerCase();
+  const expectedWord = CHECKSUM_32[computeTerminalChecksumCRC8(wordIndices)];
+  return expectedWord === provided
+    ? { valid: true, algorithm: 'crc8', expectedWord }
+    : { valid: false, algorithm: null, expectedWord };
+}
+
+/* ============================================================
+ * Wordlist
+ * ============================================================ */
+class Wordlist {
+  constructor(data) {
+    this.version = data.version;
+    this.language = data.language;
+    this.words = data.words;
+    this.wordToIndex = new Map();
+    this.words.forEach((word, index) => this.wordToIndex.set(word, index));
+    if (this.words.length !== 2048) {
+      throw new Error(`Invalid wordlist size: expected 2048, got ${this.words.length}`);
+    }
+  }
+  getWord(index) {
+    if (index < 0 || index >= 2048) throw new Error(`Word index out of range: ${index}`);
+    return this.words[index];
+  }
+  getIndex(word) { return this.wordToIndex.get(word.toLowerCase().trim()) ?? null; }
+}
+
+async function loadWordlist(url = '/data/bip39-english.json') {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Failed to fetch wordlist: ${response.status}`);
+  const data = await response.json();
+  if (!data.words || !Array.isArray(data.words)) throw new Error('Invalid wordlist format');
+  return new Wordlist(data);
+}
+
+/* ============================================================
+ * Encoder / Decoder
+ * ============================================================ */
+function geohashChunkToWordIndex(geohash, position) {
+  const chunk = geohash.substring(position * 2, position * 2 + 2);
+  const chunkValue = (base32CharToIndex(chunk[0]) * 32) + base32CharToIndex(chunk[1]);
+  return computeWordWithParity(chunkValue);
+}
+
+function wordIndexToGeohashChunk(wordIndex) {
+  if (!validateWordParity(wordIndex)) {
+    throw new Error(`Parity validation failed for word index ${wordIndex}`);
+  }
+  const chunkValue = extractChunkFromWordIndex(wordIndex);
+  return base32IndexToChar(Math.floor(chunkValue / 32)) + base32IndexToChar(chunkValue % 32);
+}
+
+class SayWhereEncoder {
+  constructor(wordlist) { this.wordlist = wordlist; }
+  encode(latitude, longitude, maxPrecision = 5, altitude = null, altitudeStepSize = 3.0, includeChecksum = false) {
+    if (latitude < -90 || latitude > 90) throw new Error(`Invalid latitude: ${latitude}`);
+    if (longitude < -180 || longitude > 180) throw new Error(`Invalid longitude: ${longitude}`);
+    if (maxPrecision < 1 || maxPrecision > 6) throw new Error(`Invalid maxPrecision: ${maxPrecision}`);
+
+    const geohash = geohashEncode(latitude, longitude, maxPrecision * 2);
+    const phrases = [];
+    const wordIndicesList = [];
+
+    for (let wordCount = 1; wordCount <= maxPrecision; wordCount++) {
+      const wordIndices = [];
+      for (let pos = 0; pos < wordCount; pos++) wordIndices.push(geohashChunkToWordIndex(geohash, pos));
+      phrases.push(wordIndices.map((idx) => this.wordlist.getWord(idx)).join('.'));
+      wordIndicesList.push(wordIndices);
+    }
+
+    let checksumWord = null;
+    let phrasesWithChecksum = null;
+    if (includeChecksum) {
+      phrasesWithChecksum = phrases.map((phrase, index) => {
+        if (index === 0) return phrase;
+        const checksum = getChecksumWord(computeTerminalChecksumCRC8(wordIndicesList[index]));
+        return `${phrase}.${checksum}`;
+      });
+      checksumWord = getChecksumWord(computeTerminalChecksumCRC8(wordIndicesList[maxPrecision - 1]));
+    }
+
+    let altitudeUnits = null;
+    if (altitude !== null && altitude !== 0) altitudeUnits = Math.round(altitude / altitudeStepSize);
+
+    return {
+      phrases, phrasesWithChecksum, checksumWord, geohash,
+      altitude: altitude !== null ? altitude : null, altitudeUnits, altitudeStepSize,
+      coordinates: { latitude, longitude }, version: this.wordlist.version,
+    };
+  }
+}
+
+class SayWhereDecoder {
+  constructor(wordlist) { this.wordlist = wordlist; }
+
+  validateWord(word) {
+    const normalized = word.toLowerCase().trim();
+    if (normalized.length < 3 || normalized.length > 8) {
+      return { valid: false, error: `Word must be 3-8 characters, got ${normalized.length}`, index: null };
+    }
+    if (!/^[a-z]+$/.test(normalized)) {
+      return { valid: false, error: 'Word must contain only lowercase letters', index: null };
+    }
+    const index = this.wordlist.getIndex(normalized);
+    if (index === null) return { valid: false, error: 'Word not found in wordlist', index: null };
+    if (!validateWordParity(index)) {
+      return { valid: false, error: 'Checksum validation failed (possible typo)', index };
+    }
+    return { valid: true, error: null, index };
+  }
+
+  decode(phrase, altitude = null) {
+    const words = phrase.toLowerCase().trim().split('.');
+    let wordCount = words.length;
+    if (wordCount < 1 || wordCount > 7) throw new Error(`Invalid phrase length: ${wordCount} words (expected 1-7)`);
+
+    const lastWord = words[words.length - 1];
+    const hasChecksum = wordCount > 1 && isChecksumWord(lastWord);
+    let locationWords = words;
+    let checksumWord = null;
+    if (hasChecksum) { locationWords = words.slice(0, -1); checksumWord = lastWord; wordCount = locationWords.length; }
+
+    const wordIndices = [];
+    for (const word of locationWords) {
+      const v = this.validateWord(word);
+      if (!v.valid) throw new Error(`"${word}": ${v.error}`);
+      wordIndices.push(v.index);
+    }
+
+    let checksumValidation = null;
+    if (hasChecksum) {
+      checksumValidation = validateTerminalChecksum(wordIndices, checksumWord);
+      if (!checksumValidation.valid) {
+        throw new Error(`Checksum mismatch: expected "${checksumValidation.expectedWord}", got "${checksumWord}"`);
+      }
+    }
+
+    const geohash = wordIndices.map(wordIndexToGeohashChunk).join('');
+    const decoded = geohashDecode(geohash);
+    const bounds = geohashBounds(geohash);
+    const decodedAltitude = (altitude !== null && altitude !== 0) ? altitude : null;
+
+    return {
+      coordinates: { latitude: decoded.latitude, longitude: decoded.longitude, altitude: decodedAltitude },
+      bounds, geohash, precisionLevel: wordCount, altitude: decodedAltitude,
+      hasChecksum, checksumWord,
+      checksumValid: hasChecksum ? checksumValidation.valid : null,
+      checksumAlgorithm: hasChecksum ? checksumValidation.algorithm : null,
+      version: this.wordlist.version,
+    };
+  }
+
+  validatePhrase(phrase) {
+    const words = phrase.toLowerCase().trim().split('.');
+    if (words.length < 1 || words.length > 7) return { valid: false, errors: [{ word: null, error: 'length' }] };
+    const lastWord = words[words.length - 1];
+    const hasChecksum = words.length > 1 && isChecksumWord(lastWord);
+    const locationWords = hasChecksum ? words.slice(0, -1) : words;
+    const errors = [];
+    for (const word of locationWords) {
+      const v = this.validateWord(word);
+      if (!v.valid) errors.push({ word, error: v.error });
+    }
+    return { valid: errors.length === 0, errors };
+  }
+}
+
+/* ============================================================
+ * Map (lazy Leaflet)
+ * ============================================================ */
+const PRECISION_LABELS = ['Regional', 'Metro', 'Neighborhood', 'Street', 'Door', 'Precise'];
+const PRECISION_SIZES = ['~630 km', '~156 km', '~610 m', '~19 m', '~5 m', '~1.5 m'];
+const ZOOM_FOR_PRECISION = { 1: 5, 2: 8, 3: 12, 4: 15, 5: 17, 6: 19 };
+
+/* ---- Wayfinding helpers (great-circle distance + initial bearing) ---- */
+const COMPASS_16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const compass16 = (bearing) => COMPASS_16[Math.round((bearing % 360) / 22.5) % 16];
+
+function distanceBearing(lat1, lon1, lat2, lon2) {
+  const R = 6371000; // mean Earth radius, metres
+  const toRad = (d) => (d * Math.PI) / 180;
+  const φ1 = toRad(lat1), φ2 = toRad(lat2);
+  const Δφ = toRad(lat2 - lat1), Δλ = toRad(lon2 - lon1);
+  const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+  const dist = 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  const y = Math.sin(Δλ) * Math.cos(φ2);
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return { dist, bearing };
+}
+
+function fmtDistance(m) {
+  if (m < 1000) return `${Math.round(m)} m`;
+  if (m < 10000) return `${(m / 1000).toFixed(2)} km`;
+  if (m < 100000) return `${(m / 1000).toFixed(1)} km`;
+  return `${Math.round(m / 1000)} km`;
+}
+
+let leafletPromise = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletPromise) return leafletPromise;
+  leafletPromise = new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+    css.crossOrigin = '';
+    document.head.appendChild(css);
+
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+    script.crossOrigin = '';
+    script.async = true;
+    script.onload = () => resolve(window.L);
+    script.onerror = () => reject(new Error('Failed to load map library'));
+    document.head.appendChild(script);
+  });
+  return leafletPromise;
+}
+
+class MapController {
+  constructor(containerId) {
+    this.containerId = containerId;
+    this.map = null;
+    this.marker = null;
+    this.boundingBox = null;
+    this.clickCallback = null;
+    this.pending = null; // location requested before map was ready
+    this.fromMarker = null; // "you are here" dot for wayfinding
+    this.routeLine = null;  // dashed line from you to the target
+  }
+
+  async init() {
+    const L = await loadLeaflet();
+    this.map = L.map(this.containerId, { zoomControl: false, attributionControl: false })
+      .setView([20, 0], 2);
+    L.control.zoom({ position: 'topright' }).addTo(this.map);
+    L.control.attribution({ position: 'bottomright', prefix: false }).addTo(this.map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19,
+    }).addTo(this.map);
+    this.map.on('click', (e) => { if (this.clickCallback) this.clickCallback(e.latlng.lat, e.latlng.lng); });
+
+    document.body.classList.add('map-ready');
+    if (this.pending) { const p = this.pending; this.pending = null; this.setLocation(p.lat, p.lon, p.bounds, p.zoom); }
+    return this;
+  }
+
+  onMapClick(cb) { this.clickCallback = cb; }
+
+  setLocation(lat, lon, bounds = null, zoom = null) {
+    if (!this.map) { this.pending = { lat, lon, bounds, zoom }; return; }
+    const L = window.L;
+    this.clear();
+    this.marker = L.marker([lat, lon]).addTo(this.map);
+    if (bounds) {
+      const rect = [[bounds.south, bounds.west], [bounds.north, bounds.east]];
+      this.boundingBox = L.rectangle(rect, {
+        color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
+      }).addTo(this.map);
+      this.map.fitBounds(rect, { padding: this.fitPadding(), maxZoom: 19 });
+    } else if (zoom !== null) {
+      this.map.setView([lat, lon], zoom);
+    } else {
+      this.map.panTo([lat, lon]);
+    }
+  }
+
+  // Keep the marker clear of the bottom sheet on mobile / the side panel on desktop.
+  fitPadding() {
+    if (window.matchMedia('(min-width: 768px)').matches) return [60, 60];
+    return [40, 40];
+  }
+
+  // Draw / update the "you → target" line and start dot. fit=true frames both points once.
+  setRoute(fromLat, fromLon, toLat, toLon, fit = false) {
+    if (!this.map) return;
+    const L = window.L;
+    const latlngs = [[fromLat, fromLon], [toLat, toLon]];
+    if (!this.fromMarker) {
+      this.fromMarker = L.circleMarker([fromLat, fromLon], {
+        radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1,
+      }).addTo(this.map);
+    } else {
+      this.fromMarker.setLatLng([fromLat, fromLon]);
+    }
+    if (!this.routeLine) {
+      this.routeLine = L.polyline(latlngs, { color: '#2563eb', weight: 3, dashArray: '6 9', opacity: 0.85 }).addTo(this.map);
+    } else {
+      this.routeLine.setLatLngs(latlngs);
+    }
+    if (fit) this.map.fitBounds(latlngs, { padding: this.fitPadding(), maxZoom: 17 });
+  }
+
+  clearRoute() {
+    if (!this.map) return;
+    if (this.fromMarker) { this.map.removeLayer(this.fromMarker); this.fromMarker = null; }
+    if (this.routeLine) { this.map.removeLayer(this.routeLine); this.routeLine = null; }
+  }
+
+  clear() {
+    if (!this.map) return;
+    if (this.marker) { this.map.removeLayer(this.marker); this.marker = null; }
+    if (this.boundingBox) { this.map.removeLayer(this.boundingBox); this.boundingBox = null; }
+    this.clearRoute();
+  }
+
+  invalidate() { if (this.map) this.map.invalidateSize(); }
+}
+
+/* ============================================================
+ * Router (path-based phrase URLs, e.g. /word1/word2/word3)
+ * ============================================================ */
+class Router {
+  constructor() { this.callbacks = []; this.current = null; this.isNavigating = false; }
+  init() {
+    window.addEventListener('popstate', () => this.handleRouteChange());
+    this.handleRouteChange();
+    return this;
+  }
+  handleRouteChange() {
+    if (this.isNavigating) return;
+    this.current = this.parse();
+    this.callbacks.forEach((cb) => cb(this.current));
+  }
+  parse() {
+    const params = new URLSearchParams(window.location.search);
+    const altitude = params.has('alt') ? (parseFloat(params.get('alt')) || null) : null;
+    const cleanPath = window.location.pathname.replace(/^\/+/, '');
+    if (!cleanPath || cleanPath === 'index.html') return { type: 'home', altitude };
+    if (params.has('coords')) {
+      const c = params.get('coords').split(',');
+      if (c.length === 2) {
+        return { type: 'coords', coords: { lat: parseFloat(c[0]), lon: parseFloat(c[1]) }, precision: parseInt(params.get('p')) || 5, altitude };
+      }
+    }
+    const words = cleanPath.split('/').filter((w) => w.length > 0);
+    if (words.length >= 1 && words.length <= 7 && words.every((w) => /^[a-z]+$/i.test(w))) {
+      return { type: 'phrase', phrase: words.join('.').toLowerCase(), altitude };
+    }
+    return { type: 'home', altitude };
+  }
+  navigateToPhrase(phrase, altitude = null, replace = false) {
+    const path = `/${phrase.split('.').join('/')}`;
+    const url = (altitude !== null && altitude !== 0) ? `${path}?alt=${altitude}` : path;
+    this.write(url, replace);
+  }
+  navigateToHome(replace = false) { this.write('/', replace); }
+  write(url, replace) {
+    this.isNavigating = true;
+    if (replace) window.history.replaceState({}, '', url); else window.history.pushState({}, '', url);
+    this.current = this.parse();
+    this.isNavigating = false;
+  }
+  onRouteChange(cb) { this.callbacks.push(cb); }
+  getCurrentRoute() { return this.current; }
+}
+
+/* ============================================================
+ * Bottom sheet (mobile) — drag + snap points
+ * ============================================================ */
+class BottomSheet {
+  constructor(el) {
+    this.el = el;
+    this.handle = el.querySelector('.sheet-grabber');
+    this.peek = el.querySelector('.sheet-peek');
+    this.state = 'peek'; // peek | half | full
+    this.dragging = false;
+    this.moved = false;
+    this.startY = 0;
+    this.startTranslate = 0;
+    this.lastY = 0;
+    this.lastT = 0;
+    this.velocity = 0; // px/ms, positive = downward
+    this.bind();
+    this.apply('peek', false);
+  }
+
+  isMobile() { return !window.matchMedia('(min-width: 768px)').matches; }
+
+  // Height of the always-visible region (grabber + pinned peek bar).
+  peekVisible() {
+    return (this.handle ? this.handle.offsetHeight : 0) + (this.peek ? this.peek.offsetHeight : 0);
+  }
+
+  snapTranslate(state) {
+    const h = window.innerHeight;
+    const sheetH = this.el.offsetHeight; // == 92vh
+    if (state === 'full') return 0;
+    if (state === 'half') return Math.max(0, sheetH - Math.round(h * 0.55));
+    return Math.max(0, sheetH - this.peekVisible()); // peek: reveal grabber + words
+  }
+
+  currentTranslate() {
+    const m = /translateY\(([-\d.]+)px\)/.exec(this.el.style.transform);
+    return m ? parseFloat(m[1]) : this.snapTranslate(this.state);
+  }
+
+  apply(state, animate = true) {
+    if (!this.isMobile()) { this.el.style.transition = 'none'; this.el.style.transform = ''; this.el.dataset.state = 'docked'; return; }
+    this.state = state;
+    this.el.style.transition = animate ? 'transform .32s cubic-bezier(.22,.61,.36,1)' : 'none';
+    this.el.style.transform = `translateY(${this.snapTranslate(state)}px)`;
+    this.el.dataset.state = state;
+  }
+
+  // Re-apply the current resting position (e.g. after the peek bar's height changes).
+  reflow() { if (this.isMobile()) this.apply(this.state, true); }
+
+  expand() { if (this.isMobile() && this.state === 'peek') this.apply('half'); }
+  toggle() { if (this.isMobile()) this.apply(this.state === 'peek' ? 'half' : 'peek'); }
+  nextState() { return ({ peek: 'half', half: 'full', full: 'peek' })[this.state] || 'half'; }
+
+  snapNearest(t) {
+    return [['full', this.snapTranslate('full')], ['half', this.snapTranslate('half')], ['peek', this.snapTranslate('peek')]]
+      .sort((a, b) => Math.abs(a[1] - t) - Math.abs(b[1] - t))[0][0];
+  }
+
+  bind() {
+    const SLOP = 8;     // px before a press becomes a drag
+    const FLICK = 0.5;  // px/ms threshold for a directional flick
+    const onDown = (e) => {
+      if (!this.isMobile()) return;
+      this.dragging = true;
+      this.moved = false;
+      this.startY = e.clientY;
+      this.lastY = e.clientY;
+      this.lastT = e.timeStamp;
+      this.velocity = 0;
+      this.startTranslate = this.currentTranslate();
+      this.el.style.transition = 'none';
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { /* unsupported */ }
+    };
+    const onMove = (e) => {
+      if (!this.dragging) return;
+      const dy = e.clientY - this.startY;
+      if (Math.abs(dy) > SLOP) this.moved = true;
+      const t = Math.max(0, Math.min(this.startTranslate + dy, this.snapTranslate('peek')));
+      this.el.style.transform = `translateY(${t}px)`;
+      const dt = e.timeStamp - this.lastT;
+      if (dt > 0) this.velocity = (e.clientY - this.lastY) / dt;
+      this.lastY = e.clientY;
+      this.lastT = e.timeStamp;
+      if (e.cancelable) e.preventDefault();
+    };
+    const onUp = () => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      if (!this.moved) { this.apply(this.nextState()); return; } // tap = cycle, no double-jump
+      const t = this.currentTranslate();
+      let target;
+      if (this.velocity > FLICK) target = t > this.snapTranslate('half') ? 'peek' : 'half';
+      else if (this.velocity < -FLICK) target = t < this.snapTranslate('half') ? 'full' : 'half';
+      else target = this.snapNearest(t);
+      this.apply(target);
+    };
+
+    // Pointer Events unify mouse + touch and avoid the synthetic-click double-fire.
+    this.handle.addEventListener('pointerdown', onDown);
+    this.handle.addEventListener('pointermove', onMove);
+    this.handle.addEventListener('pointerup', onUp);
+    this.handle.addEventListener('pointercancel', onUp);
+    this.handle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.apply(this.nextState()); }
+    });
+
+    window.addEventListener('resize', () => this.apply(this.state, false));
+  }
+}
+
+/* ============================================================
+ * UI Controller
+ * ============================================================ */
+class UIController {
+  constructor(encoder, decoder, mapController, router) {
+    this.encoder = encoder;
+    this.decoder = decoder;
+    this.map = mapController;
+    this.router = router;
+    this.mode = 'encode';
+    this.el = {};
+    this.target = null;   // {lat, lon} of the currently shown place
+    this.watchId = null;  // geolocation watch handle while directions are active
+    this._dirFirst = false;
+  }
+
+  init() {
+    this.cache();
+    this.bind();
+    this.sheet = new BottomSheet(this.el.sheet);
+
+    // Tapping the pinned peek bar toggles the sheet open/closed.
+    this.el.peekWords.addEventListener('click', () => this.sheet.toggle());
+    this.el.peekCopy.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this._lastPhrase) this.copy(this._lastPhrase, this.el.peekCopy);
+    });
+
+    this.map.onMapClick((lat, lon) => {
+      this.setMode('encode');
+      this.el.lat.value = lat.toFixed(6);
+      this.el.lon.value = lon.toFixed(6);
+      this.handleEncode();
+      // Words now show in the peek bar, so keep the map prominent.
+      this.sheet.reflow();
+    });
+
+    this.resetPeek();
+    this.router.onRouteChange((route) => this.handleRoute(route));
+    const route = this.router.getCurrentRoute();
+    if (route) this.handleRoute(route);
+    this.updatePrecisionLabel(parseInt(this.el.precision.value));
+    return this;
+  }
+
+  cache() {
+    const $ = (id) => document.getElementById(id);
+    this.el = {
+      sheet: $('sheet'),
+      lat: $('latitude'), lon: $('longitude'),
+      phrase: $('phrase'),
+      precision: $('precision'), precisionLabel: $('precision-label'),
+      checksum: $('include-checksum'),
+      altitude: $('altitude'), altitudeStep: $('altitude-step'),
+      encodeBtn: $('encode-btn'), decodeBtn: $('decode-btn'),
+      locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
+      results: $('results'), error: $('error'),
+      tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'),
+      paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'),
+      routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
+      peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
+      wayfinding: $('wayfinding'),
+    };
+  }
+
+  /* ---- Wayfinding: my location → the shown place ---- */
+  setTarget(lat, lon) {
+    const changed = !this.target || Math.abs(this.target.lat - lat) > 1e-9 || Math.abs(this.target.lon - lon) > 1e-9;
+    this.target = { lat, lon };
+    if (changed && this.watchId !== null) this.stopDirections(); // target moved — drop the old route
+  }
+
+  toggleDirections() { this.watchId !== null ? this.stopDirections() : this.startDirections(); }
+
+  startDirections() {
+    if (!this.target) return;
+    if (!navigator.geolocation) { this.showError('Geolocation is not supported by your browser.'); return; }
+    this._dirFirst = true;
+    this.updateDirectionsButton(true);
+    this.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        const { dist, bearing } = distanceBearing(me.lat, me.lon, this.target.lat, this.target.lon);
+        this.map.setRoute(me.lat, me.lon, this.target.lat, this.target.lon, this._dirFirst);
+        this._dirFirst = false;
+        this.updateWay(dist, bearing);
+        this.updateDirectionsButton(true);
+      },
+      (err) => {
+        const msg = err.code === err.PERMISSION_DENIED
+          ? 'Location permission denied — can’t show directions.'
+          : 'Could not get your location for directions.';
+        this.showError(msg);
+        this.stopDirections();
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+  }
+
+  stopDirections() {
+    if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
+    this.map.clearRoute();
+    this.clearWay();
+    this.updateDirectionsButton(false);
+  }
+
+  updateWay(dist, bearing) {
+    const html = `<span class="way-arrow" style="transform:rotate(${bearing.toFixed(0)}deg)">↑</span>`
+      + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
+    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+      if (!el) continue;
+      el.innerHTML = html;
+      el.hidden = false;
+    }
+    if (this.sheet) this.sheet.reflow();
+  }
+
+  clearWay() {
+    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+      if (!el) continue;
+      el.hidden = true;
+      el.innerHTML = '';
+    }
+    if (this.sheet) this.sheet.reflow();
+  }
+
+  updateDirectionsButton(active) {
+    const b = this.el.results.querySelector('.btn-directions');
+    if (!b) return;
+    b.textContent = active ? 'Stop' : 'Directions';
+    b.classList.toggle('active', active);
+  }
+
+  // Update the pinned peek bar (the words shown while the sheet is minimised).
+  updatePeek(phrase) {
+    this._lastPhrase = phrase;
+    this.el.peekWords.classList.remove('placeholder');
+    this.el.peekWords.innerHTML = this.highlight(phrase);
+    this.el.peekCopy.hidden = false;
+    if (this.sheet) this.sheet.reflow();
+  }
+
+  resetPeek() {
+    this._lastPhrase = null;
+    this.el.peekWords.classList.add('placeholder');
+    this.el.peekWords.textContent = 'Your words will appear here';
+    this.el.peekCopy.hidden = true;
+    this.clearWay();
+    if (this.sheet) this.sheet.reflow();
+  }
+
+  bind() {
+    this.el.tabEncode.addEventListener('click', () => this.setMode('encode'));
+    this.el.tabDecode.addEventListener('click', () => this.setMode('decode'));
+    this.el.encodeBtn.addEventListener('click', () => this.handleEncode());
+    this.el.decodeBtn.addEventListener('click', () => this.handleDecode());
+    this.el.clearBtn.addEventListener('click', () => this.handleClear());
+    this.el.locateBtn.addEventListener('click', () => this.handleUseLocation());
+    this.el.locateFab.addEventListener('click', () => this.handleUseLocation());
+
+    this.el.precision.addEventListener('input', (e) => {
+      this.updatePrecisionLabel(parseInt(e.target.value));
+      if (this.el.lat.value && this.el.lon.value) this.handleEncode();
+    });
+
+    this.el.phrase.addEventListener('input', () => this.debouncedDecode());
+    this.el.phrase.addEventListener('paste', () => setTimeout(() => this.handleDecode(), 50));
+
+    // Route tab
+    this.el.tabRoute.addEventListener('click', () => this.setMode('route'));
+    this.el.routeBtn.addEventListener('click', () => this.runRoute());
+    this.el.routeSwap.addEventListener('click', () => {
+      const f = this.el.routeFrom.value;
+      this.el.routeFrom.value = this.el.routeTo.value;
+      this.el.routeTo.value = f;
+      this.runRoute();
+    });
+    this.el.routeFrom.addEventListener('input', () => this.debouncedRoute());
+    this.el.routeTo.addEventListener('input', () => this.debouncedRoute());
+
+    const enter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
+    enter(this.el.lat, () => this.handleEncode());
+    enter(this.el.lon, () => this.handleEncode());
+    enter(this.el.phrase, () => this.handleDecode());
+    enter(this.el.routeFrom, () => this.runRoute());
+    enter(this.el.routeTo, () => this.runRoute());
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    const panes = {
+      encode: [this.el.tabEncode, this.el.paneEncode],
+      decode: [this.el.tabDecode, this.el.paneDecode],
+      route: [this.el.tabRoute, this.el.paneRoute],
+    };
+    for (const key of Object.keys(panes)) {
+      const [tab, pane] = panes[key];
+      const on = key === mode;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', String(on));
+      pane.hidden = !on;
+    }
+    // Prefill the route destination with the last shown phrase, as a convenience.
+    if (mode === 'route' && this._lastPhrase && !this.el.routeFrom.value && !this.el.routeTo.value) {
+      this.el.routeTo.value = this._lastPhrase;
+    }
+    this.clearError();
+  }
+
+  normalizePhrase(v) {
+    return v.trim().toLowerCase().replace(/\s+/g, '.').replace(/\.+/g, '.').replace(/^\.|\.$/g, '');
+  }
+
+  /* ---- Actions ---- */
+  handleEncode() {
+    try {
+      this.clearError();
+      this.stopDirections(); // showing a single place — drop any active route line
+      const lat = parseFloat(this.el.lat.value);
+      const lon = parseFloat(this.el.lon.value);
+      const precision = parseInt(this.el.precision.value);
+      const altitude = this.getAltitude();
+      const includeChecksum = this.el.checksum.checked;
+      if (isNaN(lat) || isNaN(lon)) throw new Error('Enter a valid latitude and longitude.');
+
+      const result = this.encoder.encode(lat, lon, precision, altitude, this.getAltitudeStep(), includeChecksum);
+      this.renderEncode(result, precision);
+
+      const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
+      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision]);
+      this.setTarget(decoded.coordinates.latitude, decoded.coordinates.longitude);
+
+      const target = includeChecksum && result.phrasesWithChecksum
+        ? result.phrasesWithChecksum[precision - 1]
+        : result.phrases[precision - 1];
+      this.router.navigateToPhrase(target, altitude, true);
+    } catch (e) {
+      this.showError(e.message);
+    }
+  }
+
+  handleDecode() {
+    try {
+      this.clearError();
+      this.stopDirections(); // showing a single place — drop any active route line
+      const phrase = this.normalizePhrase(this.el.phrase.value);
+      if (!phrase) { this.el.results.innerHTML = ''; return; }
+      const altitude = this.getAltitude();
+      const result = this.decoder.decode(phrase, altitude);
+      this.renderDecode(result, phrase);
+      this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds);
+      this.setTarget(result.coordinates.latitude, result.coordinates.longitude);
+      this.router.navigateToPhrase(phrase, altitude, true);
+    } catch (e) {
+      this.el.results.innerHTML = '';
+      this.stopDirections();
+      this.resetPeek();
+      this.showError(e.message);
+    }
+  }
+
+  debouncedDecode() {
+    clearTimeout(this._decodeTimer);
+    const phrase = this.el.phrase.value.trim().toLowerCase().replace(/\s+/g, '.');
+    if (!phrase) { this.el.results.innerHTML = ''; this.clearError(); return; }
+    // Only auto-decode once the phrase looks complete (validates cleanly).
+    this._decodeTimer = setTimeout(() => {
+      const v = this.decoder.validatePhrase(phrase);
+      if (v.valid) this.handleDecode();
+    }, 250);
+  }
+
+  // Distance + bearing between two SayWhere phrases (no GPS needed).
+  runRoute() {
+    try {
+      this.clearError();
+      this.stopDirections(); // route owns the map line + readout from here
+      const from = this.normalizePhrase(this.el.routeFrom.value);
+      const to = this.normalizePhrase(this.el.routeTo.value);
+      if (!from || !to) { this.el.results.innerHTML = ''; this.resetPeek(); this.map.clear(); return; }
+
+      const a = this.decoder.decode(from);
+      const b = this.decoder.decode(to);
+      const { dist, bearing } = distanceBearing(
+        a.coordinates.latitude, a.coordinates.longitude,
+        b.coordinates.latitude, b.coordinates.longitude,
+      );
+
+      this.renderRoute(from, to, dist, bearing);
+      this.map.setLocation(b.coordinates.latitude, b.coordinates.longitude); // destination pin
+      this.map.setRoute(a.coordinates.latitude, a.coordinates.longitude, b.coordinates.latitude, b.coordinates.longitude, true);
+      this.updateWay(dist, bearing);
+      this.updatePeek(to);
+    } catch (e) {
+      this.el.results.innerHTML = '';
+      this.resetPeek();
+      this.showError(e.message);
+    }
+  }
+
+  debouncedRoute() {
+    clearTimeout(this._routeTimer);
+    const f = this.normalizePhrase(this.el.routeFrom.value);
+    const t = this.normalizePhrase(this.el.routeTo.value);
+    if (!f || !t) return;
+    this._routeTimer = setTimeout(() => {
+      if (this.decoder.validatePhrase(f).valid && this.decoder.validatePhrase(t).valid) this.runRoute();
+    }, 300);
+  }
+
+  handleClear() {
+    this.el.lat.value = '';
+    this.el.lon.value = '';
+    this.el.phrase.value = '';
+    this.el.routeFrom.value = '';
+    this.el.routeTo.value = '';
+    this.el.results.innerHTML = '';
+    this.stopDirections();
+    this.target = null;
+    this.resetPeek();
+    this.clearError();
+    this.map.clear();
+    this.router.navigateToHome(true);
+  }
+
+  handleUseLocation() {
+    if (!navigator.geolocation) { this.showError('Geolocation is not supported by your browser.'); return; }
+    const fab = this.el.locateFab;
+    fab.classList.add('loading');
+    this.el.locateBtn.disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        this.setMode('encode');
+        this.el.lat.value = pos.coords.latitude.toFixed(6);
+        this.el.lon.value = pos.coords.longitude.toFixed(6);
+        this.handleEncode();
+        this.sheet && this.sheet.expand();
+        fab.classList.remove('loading');
+        this.el.locateBtn.disabled = false;
+      },
+      (err) => {
+        let msg = 'Could not get your location.';
+        if (err.code === err.PERMISSION_DENIED) msg = 'Location permission denied. Enter coordinates manually.';
+        else if (err.code === err.TIMEOUT) msg = 'Location request timed out. Try again.';
+        this.showError(msg);
+        fab.classList.remove('loading');
+        this.el.locateBtn.disabled = false;
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  handleRoute(route) {
+    // Apply an altitude from the URL (?alt=) to the form before encoding/decoding,
+    // otherwise getAltitude() reads the empty field and the value is dropped.
+    if (route.altitude !== null && route.altitude !== undefined) {
+      this.el.altitude.value = route.altitude;
+      this.el.altitude.closest('details')?.setAttribute('open', '');
+    }
+    if (route.type === 'phrase' && route.phrase) {
+      this.setMode('decode');
+      this.el.phrase.value = route.phrase;
+      this.handleDecode();
+    } else if (route.type === 'coords' && route.coords) {
+      this.setMode('encode');
+      this.el.lat.value = route.coords.lat.toFixed(6);
+      this.el.lon.value = route.coords.lon.toFixed(6);
+      if (route.precision) { this.el.precision.value = route.precision; this.updatePrecisionLabel(route.precision); }
+      this.handleEncode();
+    }
+  }
+
+  /* ---- Rendering ---- */
+  renderEncode(result, precision) {
+    const phrases = result.phrasesWithChecksum || result.phrases;
+    const useChecksum = result.checksumWord !== null;
+    const primary = phrases[precision - 1];
+
+    const others = phrases
+      .map((phrase, i) => ({ phrase, i }))
+      .filter((x) => x.i !== precision - 1)
+      .map((x) => this.precisionRow(x.phrase, x.i))
+      .join('');
+
+    this.el.results.innerHTML = `
+      <div class="result-card">
+        <div class="result-meta">${precision} word${precision > 1 ? 's' : ''} · ${PRECISION_LABELS[precision - 1]} · ${PRECISION_SIZES[precision - 1]}${useChecksum ? ' · <span class="ok">✓ checksum</span>' : ''}</div>
+        <div class="phrase-primary" data-phrase="${primary}">
+          <code>${this.highlight(primary)}</code>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="btn-copy" data-phrase="${primary}">Copy</button>
+          <button type="button" class="btn-ghost btn-share" data-phrase="${primary}">Share</button>
+          <button type="button" class="btn-ghost btn-directions">Directions</button>
+        </div>
+      </div>
+      <details class="result-extra">
+        <summary>Other precisions</summary>
+        <div class="precision-list">${others}</div>
+      </details>
+      ${this.coordsBlock(result.coordinates, result.geohash, result.altitude, useChecksum ? result.checksumWord : null)}
+    `;
+    this.bindResultButtons();
+    this.updatePeek(primary);
+  }
+
+  renderDecode(result, phrase) {
+    const checksum = result.hasChecksum
+      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
+      : '';
+    this.el.results.innerHTML = `
+      <div class="result-card">
+        <div class="result-meta">${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''} · ${PRECISION_LABELS[result.precisionLevel - 1] || ''}</div>
+        <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(phrase)}</code></div>
+        ${checksum}
+        <div class="result-actions">
+          <button type="button" class="btn-copy" data-phrase="${phrase}">Copy</button>
+          <button type="button" class="btn-ghost btn-share" data-phrase="${phrase}">Share</button>
+          <button type="button" class="btn-ghost btn-directions">Directions</button>
+        </div>
+      </div>
+      ${this.coordsBlock(result.coordinates, result.geohash, result.altitude, null, result.bounds)}
+    `;
+    this.bindResultButtons();
+    this.updatePeek(phrase);
+  }
+
+  renderRoute(from, to, dist, bearing) {
+    this.el.results.innerHTML = `
+      <div class="result-card">
+        <div class="result-meta">Route · as the crow flies</div>
+        <div class="route-readout">
+          <span class="route-dist">${fmtDistance(dist)}</span>
+          <span class="route-bear"><span class="way-arrow" style="transform:rotate(${bearing.toFixed(0)}deg)">↑</span> ${compass16(bearing)} · ${Math.round(bearing)}°</span>
+        </div>
+        <dl class="coords">
+          <dt>From</dt><dd><code>${from}</code></dd>
+          <dt>To</dt><dd><code>${to}</code></dd>
+        </dl>
+      </div>
+    `;
+  }
+
+  precisionRow(phrase, index) {
+    return `
+      <button type="button" class="precision-row btn-copy" data-phrase="${phrase}">
+        <span class="precision-tag">${index + 1}w · ${PRECISION_SIZES[index]}</span>
+        <code>${phrase}</code>
+      </button>`;
+  }
+
+  coordsBlock(coords, geohash, altitude, checksumWord, bounds) {
+    return `
+      <details class="result-extra">
+        <summary>Coordinates & details</summary>
+        <dl class="coords">
+          <dt>Latitude</dt><dd>${coords.latitude.toFixed(6)}°</dd>
+          <dt>Longitude</dt><dd>${coords.longitude.toFixed(6)}°</dd>
+          ${altitude ? `<dt>Altitude</dt><dd>${altitude} m</dd>` : ''}
+          <dt>Geohash</dt><dd><code>${geohash}</code></dd>
+          ${checksumWord ? `<dt>Checksum</dt><dd><code>${checksumWord}</code> (CRC-8)</dd>` : ''}
+        </dl>
+        <div class="coords-actions">
+          <a class="btn-ghost" href="https://www.openstreetmap.org/?mlat=${coords.latitude}&mlon=${coords.longitude}#map=18/${coords.latitude}/${coords.longitude}" target="_blank" rel="noopener">Open in OSM</a>
+          <button type="button" class="btn-ghost btn-copy-coords" data-coords="${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}">Copy coords</button>
+        </div>
+      </details>`;
+  }
+
+  highlight(phrase) {
+    return phrase.split('.').map((w) => isChecksumWord(w) ? `<span class="csum">${w}</span>` : w).join('<span class="dot">.</span>');
+  }
+
+  bindResultButtons() {
+    this.el.results.querySelectorAll('.btn-copy').forEach((btn) => {
+      btn.addEventListener('click', () => this.copy(btn.dataset.phrase, btn));
+    });
+    this.el.results.querySelectorAll('.btn-copy-coords').forEach((btn) => {
+      btn.addEventListener('click', () => this.copy(btn.dataset.coords, btn));
+    });
+    this.el.results.querySelectorAll('.btn-share').forEach((btn) => {
+      btn.addEventListener('click', () => this.share(btn.dataset.phrase));
+    });
+    this.el.results.querySelectorAll('.btn-directions').forEach((btn) => {
+      btn.addEventListener('click', () => this.toggleDirections());
+    });
+    // Reflect directions state on the freshly-rendered button.
+    this.updateDirectionsButton(this.watchId !== null);
+  }
+
+  async share(phrase) {
+    const url = `${window.location.origin}/${phrase.split('.').join('/')}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'SayWhere location', text: phrase, url }); return; } catch (_) { /* cancelled */ }
+    }
+    this.copy(url);
+  }
+
+  async copy(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    if (btn) {
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1500);
+    }
+  }
+
+  /* ---- Helpers ---- */
+  getAltitude() {
+    const v = parseFloat(this.el.altitude.value);
+    return isNaN(v) || v === 0 ? null : v;
+  }
+  getAltitudeStep() { return parseFloat(this.el.altitudeStep.value) || 3.0; }
+
+  updatePrecisionLabel(precision) {
+    this.el.precisionLabel.textContent = `${precision} word${precision > 1 ? 's' : ''} · ${PRECISION_LABELS[precision - 1]} · ${PRECISION_SIZES[precision - 1]}`;
+  }
+
+  showError(message) { this.el.error.textContent = message; this.el.error.hidden = false; }
+  clearError() { this.el.error.textContent = ''; this.el.error.hidden = true; }
+}
+
+/* ============================================================
+ * Bootstrap
+ * ============================================================ */
+async function init() {
+  const errEl = document.getElementById('error');
+  try {
+    // Kick off wordlist + map load in parallel.
+    const wordlistPromise = loadWordlist();
+    const mapController = new MapController('map');
+    mapController.init().catch(() => {
+      document.body.classList.add('map-failed');
+    });
+
+    const wordlist = await wordlistPromise;
+    const encoder = new SayWhereEncoder(wordlist);
+    const decoder = new SayWhereDecoder(wordlist);
+    const router = new Router();
+    const ui = new UIController(encoder, decoder, mapController, router);
+    ui.init();
+    router.init();
+
+    document.body.classList.add('app-ready');
+  } catch (error) {
+    if (errEl) {
+      errEl.textContent = 'Failed to start: ' + error.message;
+      errEl.hidden = false;
+    }
+    // eslint-disable-next-line no-console
+    console.error(error);
+  }
+}
+
+init();

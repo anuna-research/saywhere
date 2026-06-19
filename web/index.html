@@ -2,385 +2,556 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SayWhere - Geocoding with Words</title>
-  <meta name="description" content="Convert geographic coordinates to memorable word phrases and back. Share locations using easy-to-remember words.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+  <meta name="theme-color" content="#2563eb">
+  <title>SayWhere — words for any place on Earth</title>
+  <meta name="description" content="Turn coordinates into three memorable words and back. Fast, private, open-source geocoding — all in your browser.">
 
-  <!-- Pico CSS -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <!-- Warm up the connections we'll need for the map, then preload the wordlist. -->
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="preload" href="/data/bip39-english.json" as="fetch" type="application/json">
+  <link rel="modulepreload" href="/js/app.js">
 
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-        crossorigin="anonymous" />
-
-  <!-- Custom styles -->
   <style>
     :root {
-      --pico-primary: #2563eb;
-      --pico-primary-hover: #1d4ed8;
-      --color-marker: #ef4444;
-      --font-family-mono: "SF Mono", Monaco, "Cascadia Code", "Courier New", monospace;
+      --accent: #2563eb;
+      --accent-press: #1d4ed8;
+      --bg: #ffffff;
+      --bg-2: #f4f5f7;
+      --bg-3: #eceef1;
+      --text: #14181f;
+      --text-2: #5b6573;
+      --border: #e2e5ea;
+      --ok: #0f9d58;
+      --err: #dc2626;
+      --shadow: 0 -8px 40px rgba(15, 23, 42, .14);
+      --radius: 16px;
+      --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --safe-b: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161a20;
+        --bg-2: #1e242c;
+        --bg-3: #283039;
+        --text: #eef1f5;
+        --text-2: #9aa5b1;
+        --border: #2c343d;
+        --shadow: 0 -8px 40px rgba(0, 0, 0, .5);
+      }
     }
 
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
-      padding: 0;
       margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background: var(--bg-2);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+      overscroll-behavior: none;
     }
 
-    header {
-      background: var(--pico-primary);
-      color: white;
-      padding: 1.5rem;
-      margin-bottom: 0;
-    }
-
-    header h1 {
-      margin: 0;
-      color: white;
-    }
-
-    header p {
-      margin: 0.5rem 0 0 0;
-      color: rgba(255, 255, 255, 0.9);
-    }
-
-    .container-fluid {
-      padding: 0;
-    }
-
-    .main-content {
-      display: grid;
-      grid-template-columns: 400px 1fr;
-      height: calc(100vh - 120px);
-      gap: 0;
-    }
-
-    @media (max-width: 1024px) {
-      .main-content {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto 400px;
-        height: auto;
-      }
-    }
-
-    .sidebar {
-      padding: 2rem;
-      overflow-y: auto;
-      border-right: 1px solid var(--pico-muted-border-color);
-      background: var(--pico-background-color);
-    }
-
-    @media (max-width: 1024px) {
-      .sidebar {
-        border-right: none;
-        border-bottom: 1px solid var(--pico-muted-border-color);
-      }
-    }
-
+    /* ---------- Map ---------- */
     #map {
-      height: 100%;
-      min-height: 400px;
+      position: fixed;
+      inset: 0;
+      background: var(--bg-3);
+      z-index: 0;
     }
-
-    .phrase {
-      font-family: var(--font-family-mono);
-      font-size: 1.1rem;
-      display: block;
-      padding: 0.75rem;
-      background: var(--pico-code-background-color);
-      border-radius: var(--pico-border-radius);
-      margin: 0.5rem 0;
-      word-break: break-all;
-    }
-
-    #output {
-      margin-top: 2rem;
-      padding-top: 2rem;
-      border-top: 1px solid var(--pico-muted-border-color);
-    }
-
-    #output article {
-      margin-bottom: 1.5rem;
-    }
-
-    .copy-btn {
-      margin-top: 0.5rem;
-      font-size: 0.9rem;
-    }
-
-    #error-display {
-      display: none;
-      color: var(--pico-del-color);
-      padding: 1rem;
-      background: rgba(239, 68, 68, 0.1);
-      border-radius: var(--pico-border-radius);
-      margin: 1rem 0;
-      border-left: 4px solid var(--pico-del-color);
-    }
-
-    details {
-      margin-top: 1rem;
-    }
-
-    dl {
+    #map-skeleton {
+      position: fixed;
+      inset: 0;
       display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 0.5rem 1rem;
+      place-items: center;
+      background: var(--bg-3);
+      color: var(--text-2);
+      z-index: 1;
+      transition: opacity .4s ease;
+    }
+    .map-ready #map-skeleton { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 26px; height: 26px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .leaflet-control-zoom { display: none; }
+    @media (min-width: 768px) { .leaflet-control-zoom { display: block; } }
+
+    /* ---------- Locate FAB ---------- */
+    #locate-fab {
+      position: fixed;
+      right: 16px;
+      bottom: calc(150px + var(--safe-b));
+      width: 52px; height: 52px;
+      border: none;
+      border-radius: 50%;
+      background: var(--bg);
+      color: var(--accent);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, .22);
+      display: grid; place-items: center;
+      cursor: pointer;
+      z-index: 30;
+      transition: transform .15s ease, bottom .28s cubic-bezier(.2,.8,.2,1);
+    }
+    #locate-fab:active { transform: scale(.92); }
+    #locate-fab svg { width: 24px; height: 24px; }
+    #locate-fab.loading svg { animation: spin .8s linear infinite; }
+    @media (min-width: 768px) {
+      #locate-fab { bottom: 24px; right: 24px; }
     }
 
-    dt {
-      font-weight: bold;
-    }
-
-    dd {
-      margin: 0;
-    }
-
-    footer {
-      background: var(--pico-card-background-color);
-      padding: 2rem;
-      text-align: center;
-      border-top: 1px solid var(--pico-muted-border-color);
-      margin-top: 2rem;
-    }
-
-    footer p {
-      margin: 0.5rem 0;
-      color: var(--pico-muted-color);
-    }
-
-    .button-group {
+    /* ---------- Sheet / Panel ---------- */
+    #sheet {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      height: 92vh;
+      background: var(--bg);
+      border-radius: 20px 20px 0 0;
+      box-shadow: var(--shadow);
+      z-index: 20;
       display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
+      flex-direction: column;
+      will-change: transform;
+      touch-action: none;
+    }
+    .sheet-grabber {
+      flex: 0 0 auto;
+      padding: 9px 0 6px;
+      display: grid;
+      place-items: center;
+      cursor: grab;
+      touch-action: none;
+    }
+    .sheet-grabber::before {
+      content: "";
+      width: 40px; height: 5px;
+      border-radius: 3px;
+      background: var(--border);
+    }
+    .sheet-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 18px calc(28px + var(--safe-b));
     }
 
-    .button-group button {
-      flex: 1;
-      margin: 0;
+    /* Pinned peek bar — always visible, shows the current words when minimised */
+    .sheet-peek {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 18px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .peek-text { flex: 1 1 auto; min-width: 0; }
+    .peek-words {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--text);
+      cursor: pointer;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .peek-way {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 5px;
+      font-size: .9rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .way-arrow {
+      display: inline-block;
+      font-size: 1.1rem;
+      line-height: 1;
+      transform-origin: 50% 50%;
+      transition: transform .3s ease;
+    }
+    .peek-words.placeholder {
+      font-family: var(--sans);
+      font-size: .88rem;
+      font-weight: 400;
+      color: var(--text-2);
+      cursor: default;
+    }
+    .peek-words .dot { color: var(--accent); padding: 0 1px; }
+    .peek-words .csum { color: var(--text-2); }
+    .peek-copy {
+      flex: 0 0 auto;
+      width: 42px; height: 42px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--bg-2);
+      color: var(--accent);
+      display: grid; place-items: center;
+      cursor: pointer;
+      transition: color .15s, border-color .15s;
+    }
+    .peek-copy.copied { color: var(--ok); border-color: var(--ok); }
+    @media (min-width: 768px) {
+      .sheet-peek { display: none; }
     }
 
-    /* Loading state for geolocation button */
-    button[disabled] {
-      opacity: 0.6;
-      cursor: not-allowed;
+    @media (min-width: 768px) {
+      body { overflow: hidden; }
+      #map { left: 380px; }
+      #sheet {
+        top: 0; bottom: 0; left: 0; right: auto;
+        width: 380px;
+        height: 100vh;
+        border-radius: 0;
+        border-right: 1px solid var(--border);
+        box-shadow: 0 0 40px rgba(15,23,42,.10);
+        transform: none !important;
+      }
+      .sheet-grabber { display: none; }
+      .sheet-scroll { padding: 22px 22px 32px; }
     }
 
-    /* Precision slider styling */
-    #precision-label {
-      font-weight: bold;
-      color: var(--pico-primary);
-      margin-top: 0.5rem;
-      display: block;
+    /* ---------- Brand ---------- */
+    .brand { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 14px; }
+    .brand h1 { font-size: 1.35rem; margin: 0; letter-spacing: -.02em; }
+    .brand span { color: var(--text-2); font-size: .82rem; }
+
+    /* ---------- Tabs ---------- */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--bg-2);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 16px;
     }
+    .tabs button {
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font: inherit;
+      font-size: .9rem;
+      font-weight: 600;
+      padding: 9px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .tabs button.active {
+      background: var(--bg);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(15,23,42,.12);
+    }
+
+    /* ---------- Form ---------- */
+    label.field { display: block; margin-bottom: 14px; font-size: .82rem; color: var(--text-2); font-weight: 600; }
+    label.field small { display: block; font-weight: 400; margin-top: 4px; color: var(--text-2); }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      margin-top: 6px;
+      padding: 12px 13px;
+      font: inherit;
+      font-size: 1rem;
+      color: var(--text);
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      transition: border-color .15s, box-shadow .15s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+    }
+    #phrase, #route-from, #route-to { font-family: var(--mono); letter-spacing: .01em; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
     input[type="range"] {
-      width: 100%;
+      width: 100%; margin: 10px 0 2px;
+      -webkit-appearance: none; appearance: none;
+      height: 6px; border-radius: 3px;
+      background: var(--bg-3);
     }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+      box-shadow: 0 1px 4px rgba(37,99,235,.5);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 22px; height: 22px; border: none; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+    }
+    #precision-label { display: block; margin-top: 6px; font-weight: 700; color: var(--accent); font-size: .85rem; }
+
+    .switch { display: flex; align-items: center; gap: 10px; font-size: .85rem; font-weight: 600; color: var(--text); cursor: pointer; margin: 14px 0; }
+    .switch input { width: 42px; height: 24px; -webkit-appearance: none; appearance: none; background: var(--bg-3); border-radius: 12px; position: relative; cursor: pointer; transition: background .2s; flex: 0 0 auto; }
+    .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    .switch input:checked { background: var(--accent); }
+    .switch input:checked::after { transform: translateX(18px); }
+
+    details.adv { margin: 6px 0 14px; }
+    details.adv > summary { cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--text-2); list-style: none; padding: 4px 0; }
+    details.adv > summary::-webkit-details-marker { display: none; }
+    details.adv > summary::before { content: "▸ "; color: var(--accent); }
+    details.adv[open] > summary::before { content: "▾ "; }
+
+    /* ---------- Buttons ---------- */
+    .btn-row { display: flex; gap: 10px; margin-top: 4px; }
+    button.primary, button.secondary {
+      flex: 1; font: inherit; font-size: .95rem; font-weight: 600;
+      padding: 13px; border-radius: 12px; cursor: pointer; border: 1px solid transparent;
+      transition: background .15s, transform .1s;
+    }
+    button.primary { background: var(--accent); color: #fff; }
+    button.primary:active { background: var(--accent-press); transform: scale(.99); }
+    button.secondary { background: var(--bg-2); color: var(--text); border-color: var(--border); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+
+    /* ---------- Error ---------- */
+    /* Wayfinding banner — desktop only; mobile shows it in the peek bar */
+    .wayfinding { display: none; }
+    @media (min-width: 768px) {
+      .wayfinding:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 14px;
+        padding: 11px 13px;
+        border-radius: 11px;
+        background: rgba(37, 99, 235, .1);
+        color: var(--accent);
+        font-weight: 700;
+        font-size: .95rem;
+      }
+    }
+
+    #error {
+      margin: 4px 0 14px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      background: rgba(220, 38, 38, .1);
+      color: var(--err);
+      font-size: .85rem;
+      border-left: 3px solid var(--err);
+    }
+
+    /* ---------- Results ---------- */
+    #results { margin-top: 6px; }
+    .result-card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px;
+      margin-bottom: 12px;
+    }
+    .result-meta { font-size: .78rem; color: var(--text-2); margin-bottom: 10px; font-weight: 600; }
+    .result-meta .ok { color: var(--ok); }
+    .phrase-primary code {
+      font-family: var(--mono);
+      font-size: 1.35rem;
+      font-weight: 600;
+      line-height: 1.35;
+      word-break: break-word;
+      color: var(--text);
+    }
+    .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
+    .phrase-primary .csum { color: var(--text-2); }
+    .result-actions { display: flex; gap: 8px; margin-top: 13px; }
+    .btn-copy, .btn-ghost {
+      font: inherit; font-size: .85rem; font-weight: 600;
+      padding: 9px 16px; border-radius: 10px; cursor: pointer;
+      border: 1px solid var(--border); transition: background .15s, color .15s;
+    }
+    .btn-copy { background: var(--accent); color: #fff; border-color: transparent; }
+    .btn-copy.copied { background: var(--ok); }
+    .btn-ghost { background: transparent; color: var(--text); text-decoration: none; display: inline-block; }
+    .btn-ghost:active { background: var(--bg-3); }
+    .btn-directions.active { background: var(--accent); color: #fff; border-color: transparent; }
+
+    details.result-extra { margin-bottom: 12px; }
+    details.result-extra > summary {
+      cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--text-2);
+      padding: 8px 2px; list-style: none;
+    }
+    details.result-extra > summary::-webkit-details-marker { display: none; }
+    details.result-extra > summary::before { content: "▸ "; color: var(--accent); }
+    details.result-extra[open] > summary::before { content: "▾ "; }
+
+    .precision-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+    .precision-row {
+      display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+      background: var(--bg-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; cursor: pointer; font: inherit;
+    }
+    .precision-row:active { background: var(--bg-3); }
+    .precision-tag { flex: 0 0 auto; font-size: .72rem; font-weight: 700; color: var(--accent); width: 78px; }
+    .precision-row code { font-family: var(--mono); font-size: .82rem; color: var(--text); word-break: break-word; }
+
+    .route-readout { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+    .route-dist { font-size: 1.7rem; font-weight: 700; color: var(--text); }
+    .route-bear { font-weight: 700; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
+
+    dl.coords { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 6px 0 12px; font-size: .85rem; }
+    dl.coords dt { color: var(--text-2); font-weight: 600; }
+    dl.coords dd { margin: 0; }
+    dl.coords code { font-family: var(--mono); font-size: .82rem; }
+    .coords-actions { display: flex; gap: 8px; }
+
+    .hint { font-size: .82rem; color: var(--text-2); margin: 0 0 14px; line-height: 1.5; }
+    .footer-links { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); font-size: .76rem; color: var(--text-2); line-height: 1.7; }
+    .footer-links a { color: var(--accent); text-decoration: none; }
   </style>
 </head>
 <body>
-  <!-- Header -->
-  <header role="banner">
-    <div class="container">
-      <h1>SayWhere</h1>
-      <p>Geocoding with Words - Convert coordinates to memorable phrases</p>
+  <!-- Map -->
+  <div id="map" role="application" aria-label="Interactive map"></div>
+  <div id="map-skeleton" aria-hidden="true"><div class="spinner"></div></div>
+
+  <!-- Locate FAB -->
+  <button id="locate-fab" type="button" aria-label="Use my location" title="Use my location">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+    </svg>
+  </button>
+
+  <!-- Sheet / Panel -->
+  <section id="sheet" aria-label="SayWhere controls">
+    <div class="sheet-grabber" role="button" tabindex="0" aria-label="Expand panel"></div>
+
+    <!-- Pinned peek bar: the words stay visible while the sheet is minimised -->
+    <div class="sheet-peek">
+      <div class="peek-text">
+        <div id="peek-words" class="peek-words placeholder" role="button" tabindex="0">Your words will appear here</div>
+        <div id="peek-way" class="peek-way" hidden></div>
+      </div>
+      <button id="peek-copy" class="peek-copy" type="button" aria-label="Copy words" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+          <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+        </svg>
+      </button>
     </div>
-  </header>
 
-  <!-- Main Content -->
-  <main class="container-fluid">
-    <div class="main-content">
-      <!-- Sidebar -->
-      <aside class="sidebar">
-        <!-- Error Display -->
-        <div id="error-display" role="alert" aria-live="polite"></div>
+    <div class="sheet-scroll">
+      <div class="brand">
+        <h1>SayWhere</h1>
+        <span>words for any place on Earth</span>
+      </div>
 
-        <!-- Input Section -->
-        <section>
-          <h2>Encode Coordinates</h2>
-          <form id="encode-form" onsubmit="return false;">
-            <label for="latitude">
-              Latitude
-              <input type="number" id="latitude" placeholder="40.7128" step="0.000001" min="-90" max="90">
-            </label>
+      <div class="tabs" role="tablist">
+        <button id="tab-encode" role="tab" aria-selected="true" class="active">Encode</button>
+        <button id="tab-decode" role="tab" aria-selected="false">Decode</button>
+        <button id="tab-route" role="tab" aria-selected="false">Route</button>
+      </div>
 
-            <label for="longitude">
-              Longitude
-              <input type="number" id="longitude" placeholder="-74.0060" step="0.000001" min="-180" max="180">
-            </label>
+      <div id="error" role="alert" hidden></div>
 
-            <label for="precision">
-              Precision
-              <input type="range" id="precision" min="1" max="6" value="5" step="1">
-              <small id="precision-label">5 words - Door (~90cm)</small>
-            </label>
+      <!-- Wayfinding readout (desktop; mobile uses the peek bar) -->
+      <div id="wayfinding" class="wayfinding" hidden></div>
 
-            <!-- Checksum Option -->
-            <label for="include-checksum">
-              <input type="checkbox" id="include-checksum" role="switch">
-              Include error detetection checksum
-            </label>
+      <!-- Encode -->
+      <div id="pane-encode" role="tabpanel">
+        <p class="hint">Tap anywhere on the map, use your location, or type coordinates.</p>
+        <div class="row">
+          <label class="field">Latitude
+            <input type="number" id="latitude" placeholder="40.7128" step="0.000001" min="-90" max="90" inputmode="decimal">
+          </label>
+          <label class="field">Longitude
+            <input type="number" id="longitude" placeholder="-74.0060" step="0.000001" min="-180" max="180" inputmode="decimal">
+          </label>
+        </div>
 
-            <!-- Optional Altitude -->
-            <details id="altitude-details">
-              <summary>Add altitude (optional)</summary>
-              <label for="altitude">
-                Altitude (meters)
-                <input type="number" id="altitude" placeholder="0" step="3" value="0">
-                <small>0 = ground level, positive = above ground, negative = below ground</small>
-              </label>
-              <label for="altitude-step">
-                Step size (meters)
-                <select id="altitude-step">
-                  <option value="1">1m - Precise</option>
-                  <option value="3" selected>3m - Floors (default)</option>
-                  <option value="5">5m - Parking levels</option>
-                  <option value="100">100m - Flight levels</option>
-                </select>
-              </label>
-            </details>
+        <label class="field">Precision
+          <input type="range" id="precision" min="1" max="6" value="5" step="1">
+          <small id="precision-label">5 words · Door · ~5 m</small>
+        </label>
 
-            <div class="button-group">
-              <button type="button" id="encode-btn">Encode</button>
-              <button type="button" id="use-location-btn" class="secondary">Use My Location</button>
-            </div>
-          </form>
-        </section>
+        <label class="switch">
+          <input type="checkbox" id="include-checksum" role="switch">
+          Add error-detection checksum word
+        </label>
 
-        <!-- Decode Section -->
-        <section style="margin-top: 2rem;">
-          <h2>Decode Phrase</h2>
-          <form id="decode-form" onsubmit="return false;">
-            <label for="phrase">
-              SayWhere Phrase
-              <input type="text" id="phrase" placeholder="word1.word2.word3" pattern="[a-z.]+" style="font-family: var(--font-family-mono);">
-              <small>Paste or type a phrase like: abandon.ability.able</small>
-            </label>
-
-            <div class="button-group">
-              <button type="button" id="decode-btn">Decode</button>
-              <button type="button" id="clear-btn" class="secondary outline">Clear</button>
-            </div>
-          </form>
-        </section>
-
-        <!-- Output Section -->
-        <section id="output" style="display: none;">
-          <h3>Results</h3>
-
-          <div id="phrases-list"></div>
-
-          <div id="coords-display"></div>
-        </section>
-
-        <!-- Help Section -->
-        <details style="margin-top: 2rem;">
-          <summary>Help & Information</summary>
-          <article>
-            <h4>About SayWhere</h4>
-            <p>SayWhere is an open-source, deterministic algorithm that converts geographic coordinates to memorable word phrases and back. It provides a human-friendly way to share precise locations using memorable words instead of complex coordinates.</p>
-            <p><strong>Key Features:</strong></p>
-            <ul>
-              <li><strong>Deterministic:</strong> Same coordinates always produce same words</li>
-              <li><strong>Reversible:</strong> Perfect roundtrip accuracy (within grid precision)</li>
-              <li><strong>Error Detection:</strong> Checksum word validates typos and wordlist version</li>
-              <li><strong>3D Positioning:</strong> Optional altitude for multi-level structures (e.g., building floors)</li>
-              <li><strong>Open Source:</strong> Fully transparent algorithm under GPL-3.0 license</li>
-              <li><strong>Self-Contained:</strong> No external API dependencies</li>
-              <li><strong>Fast:</strong> Sub-50ms encoding/decoding</li>
-            </ul>
-
-            <h4>How it works</h4>
-            <p>SayWhere converts geographic coordinates into memorable word phrases using the BIP-39 wordlist. Each phrase represents a location with varying precision:</p>
-            <ul>
-              <li><strong>1 word</strong>: Regional (~900km) - countries/regions</li>
-              <li><strong>2 words</strong>: Metro (~27km) - metro areas</li>
-              <li><strong>3 words</strong>: Neighborhood (~900m) - neighborhoods</li>
-              <li><strong>4 words</strong>: Street (~27m) - buildings</li>
-              <li><strong>5 words</strong>: Door (~90cm) - entrances (recommended)</li>
-              <li><strong>6 words</strong>: Precise (~2.7cm) - exact positions</li>
-            </ul>
-            <p><strong>Features:</strong></p>
-            <ul>
-              <li>Hierarchical phrases with true prefix relationships</li>
-              <li>Two-layer error detection: per-word parity + optional CRC-8 terminal checksum</li>
-              <li>Privacy-preserving (all processing is client-side)</li>
-              <li>Shareable URLs for easy location sharing</li>
-            </ul>
-            <p><a href="https://codeberg.org/anuna/saywhere" target="_blank">View on Codeberg</a></p>
-          </article>
+        <details class="adv">
+          <summary>Altitude (optional)</summary>
+          <label class="field">Altitude (meters)
+            <input type="number" id="altitude" placeholder="0" step="3" value="0" inputmode="numeric">
+            <small>0 = ground · positive = above · negative = below</small>
+          </label>
+          <label class="field">Step size
+            <select id="altitude-step">
+              <option value="1">1 m — Precise</option>
+              <option value="3" selected>3 m — Floors</option>
+              <option value="5">5 m — Parking levels</option>
+              <option value="100">100 m — Flight levels</option>
+            </select>
+          </label>
         </details>
-      </aside>
 
-      <!-- Map Panel -->
-      <div id="map" role="application" aria-label="Interactive map"></div>
+        <div class="btn-row">
+          <button type="button" id="encode-btn" class="primary">Encode</button>
+          <button type="button" id="locate-btn" class="secondary">Use my location</button>
+        </div>
+      </div>
+
+      <!-- Decode -->
+      <div id="pane-decode" role="tabpanel" hidden>
+        <p class="hint">Paste or type a SayWhere phrase to drop it on the map.</p>
+        <label class="field">SayWhere phrase
+          <input type="text" id="phrase" placeholder="grape.column.hip" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+          <small>Words separated by dots, e.g. <code>grape.column.hip</code></small>
+        </label>
+        <div class="btn-row">
+          <button type="button" id="decode-btn" class="primary">Decode</button>
+          <button type="button" id="clear-btn" class="secondary">Clear</button>
+        </div>
+      </div>
+
+      <!-- Route (phrase → phrase) -->
+      <div id="pane-route" role="tabpanel" hidden>
+        <p class="hint">Distance &amp; heading between two SayWhere phrases — straight line, no GPS needed.</p>
+        <label class="field">From
+          <input type="text" id="route-from" placeholder="grape.column.hip" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+        </label>
+        <label class="field">To
+          <input type="text" id="route-to" placeholder="kit.puzzle.marine" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+        </label>
+        <div class="btn-row">
+          <button type="button" id="route-btn" class="primary">Show route</button>
+          <button type="button" id="route-swap" class="secondary">Swap</button>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="results"></div>
+
+      <div class="footer-links">
+        100% client-side · no tracking · open source.<br>
+        <a href="https://codeberg.org/anuna/saywhere">Source</a> ·
+        <a href="https://codeberg.org/anuna/saywhere/src/branch/main/specs/ietf">Spec</a> ·
+        GPL-3.0<br>
+        Made by <a href="https://anuna.io" target="_blank" rel="noopener">Anuna Research</a>
+      </div>
     </div>
-  </main>
+  </section>
 
-  <!-- Footer -->
-  <footer>
-    <div class="container">
-      <p>&copy; 2025 SayWhere Contributors. Open source under GPL-3.0 license.</p>
-      <p><a href="https://codeberg.org/anuna/saywhere">Codeberg Repository</a> | <a href="https://codeberg.org/anuna/saywhere/src/branch/main/specs/ietf/draft-saywhere-geocoding-00.txt">IETF Draft Specification</a> | Privacy: All processing is client-side, no data leaves your browser.</p>
-    </div>
-  </footer>
-
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-          crossorigin="anonymous"></script>
-
-  <!-- Application JS (ES6 modules) -->
-  <script type="module">
-    import { WordlistLoader } from '/js/wordlist-loader.js';
-    import { SayWhereEncoder } from '/js/saywhere-encoder.js';
-    import { SayWhereDecoder } from '/js/saywhere-decoder.js';
-    import { MapController } from '/js/map-controller.js';
-    import { Router } from '/js/router.js';
-    import { UIController } from '/js/ui-controller.js';
-
-    // Initialize application
-    async function initApp() {
-      try {
-        // Load wordlist
-        console.log('Loading wordlist...');
-        const wordlist = await WordlistLoader.load('/data/bip39-english.json');
-        console.log('Wordlist loaded:', wordlist.getMetadata());
-
-        // Create encoder and decoder
-        const encoder = new SayWhereEncoder(wordlist);
-        const decoder = new SayWhereDecoder(wordlist);
-
-        // Initialize map
-        const mapController = new MapController('map');
-        mapController.init();
-
-        // Initialize router
-        const router = new Router();
-        router.init();
-
-        // Initialize UI controller
-        const uiController = new UIController(encoder, decoder, mapController, router);
-        uiController.init();
-
-        console.log('SayWhere initialized successfully');
-
-      } catch (error) {
-        console.error('Initialization error:', error);
-        document.getElementById('error-display').textContent =
-          'Failed to initialize application: ' + error.message;
-        document.getElementById('error-display').style.display = 'block';
-      }
-    }
-
-    // Start application when DOM is ready
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initApp);
-    } else {
-      initApp();
-    }
-  </script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

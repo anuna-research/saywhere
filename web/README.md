@@ -9,6 +9,7 @@ A lightweight, static web application for encoding/decoding SayWhere phrases and
 - **Live Map Visualization**: Click-to-encode, marker placement, bounding boxes
 - **URL Sharing**: Clean, memorable URLs for sharing locations (e.g., `/word1/word2/word3`)
 - **Geolocation Support**: "Use My Location" button for quick encoding
+- **Basic Wayfinding**: "Directions" shows live distance + compass bearing from your location to the shown place; the "Route" tab does the same between two SayWhere phrases (straight line, no GPS), with a line on the map
 - **Optional Altitude**: Support for vertical positioning (floors, elevation)
 - **Privacy-Preserving**: 100% client-side processing, no data transmission
 - **Mobile Responsive**: Works on all devices with touch-friendly controls
@@ -16,10 +17,17 @@ A lightweight, static web application for encoding/decoding SayWhere phrases and
 
 ## Technology Stack
 
-- **No Framework**: Pure ES6 modules, no build step required
-- **Pico CSS**: Minimal, semantic CSS framework (~10 KB gzipped)
-- **Leaflet.js**: Interactive maps with OpenStreetMap tiles
+- **No Framework, No Build Step**: A single hand-authored `index.html` (inline CSS) plus one consolidated `js/app.js` — no bundler, no dependencies to install
+- **Map-first UI**: Full-screen map with a draggable bottom sheet on mobile, docked side panel on desktop
+- **Leaflet.js**: Loaded lazily (after first paint) so the UI is interactive immediately; OpenStreetMap tiles
 - **Client-Side Only**: Static HTML/CSS/JS, deployable anywhere
+
+### Performance design
+
+- All encoding/decoding/geohash/checksum logic lives in one `js/app.js` — no ES-module request waterfall
+- CSS is inlined into `index.html` (no render-blocking stylesheet fetch); the Pico CSS dependency was removed
+- `preconnect`/`preload` hints warm the wordlist and map connections; the wordlist and Leaflet load in parallel
+- Leaflet is fetched only when the map initialises, not on the critical path
 
 ## Quick Start
 
@@ -84,19 +92,13 @@ Simply upload the `web` directory contents to any static host (Vercel, Surge, Fi
 
 ```
 web/
-├── index.html              # Main HTML page
-├── _redirects              # Cloudflare Pages routing config
+├── index.html              # Page shell + inline CSS (map-first, bottom sheet)
+├── _redirects              # Cloudflare Pages SPA routing config
 ├── data/
 │   └── bip39-english.json  # BIP-39 wordlist (2048 words)
 ├── js/
-│   ├── geohash.js          # Geohash encoding/decoding
-│   ├── checksum.js         # Per-word parity validation
-│   ├── wordlist-loader.js  # Wordlist management
-│   ├── saywhere-encoder.js # Core encoding logic
-│   ├── saywhere-decoder.js # Core decoding logic
-│   ├── map-controller.js   # Leaflet map management
-│   ├── router.js           # Client-side URL routing
-│   └── ui-controller.js    # UI state management
+│   └── app.js              # Entire app: geohash, checksum, encoder/decoder,
+│                           # wordlist, map (lazy Leaflet), router, UI, bottom sheet
 └── README.md               # This file
 ```
 
