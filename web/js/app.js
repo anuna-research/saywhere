@@ -366,7 +366,24 @@ const ICONS = {
   share: SVG('<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>'),
   save: SVG('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
   cache: SVG('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+  qr: SVG('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3M14 14v3M17.5 17.5h.01M21 14v3M21 17.5v.01M14 21h3M17.5 21h.01M21 21h.01"/>'),
 };
+
+// Lazy-load the (vendored) QR generator only when the QR panel is opened.
+let qrLibPromise = null;
+function loadQRLib() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  if (qrLibPromise) return qrLibPromise;
+  qrLibPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/js/qrcode.js';
+    s.async = true;
+    s.onload = () => resolve(window.qrcode);
+    s.onerror = () => reject(new Error('QR library failed to load'));
+    document.head.appendChild(s);
+  });
+  return qrLibPromise;
+}
 const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 // Slippy-map tile coordinates (Web Mercator).
@@ -859,6 +876,13 @@ class UIController {
       this.sheet.reflow();
     });
 
+    // QR overlay controls (the overlay is a single shared element).
+    this.el.qrClose.addEventListener('click', () => this.closeQR());
+    this.el.qrOverlay.querySelector('.qr-backdrop').addEventListener('click', () => this.closeQR());
+    this.el.qrTabPlace.addEventListener('click', () => this.setQrMode('place'));
+    this.el.qrTabDir.addEventListener('click', () => this.setQrMode('dir'));
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeQR(); });
+
     this.resetPeek();
     this.router.onRouteChange((route) => this.handleRoute(route));
     const route = this.router.getCurrentRoute();
@@ -887,6 +911,9 @@ class UIController {
       routeFromSuggest: $('route-from-suggest'), routeToSuggest: $('route-to-suggest'),
       peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
       wayfinding: $('wayfinding'),
+      qrOverlay: $('qr-overlay'), qrClose: $('qr-close'), qrCode: $('qr-code'), qrCaption: $('qr-caption'),
+      qrTabPlace: $('qr-tab-place'), qrTabDir: $('qr-tab-dir'),
+      qrGmaps: $('qr-gmaps'), qrAmaps: $('qr-amaps'), qrOsm: $('qr-osm'),
     };
   }
 
@@ -1001,6 +1028,57 @@ class UIController {
       el.innerHTML = '';
     }
     if (this.sheet) this.sheet.reflow();
+  }
+
+  /* ---- QR hand-off ---- */
+  // SayWhere share link for the current place (words + optional altitude).
+  shareUrl() {
+    const phrase = this._lastPhrase || '';
+    const path = `${window.location.origin}/${phrase.split('.').join('/')}`;
+    return this._altitude ? `${path}?alt=${this._altitude}` : path;
+  }
+  // Google Maps turn-by-turn directions to the destination.
+  directionsUrl() {
+    const { lat, lon } = this.target;
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+  }
+
+  openQR() {
+    if (!this.target) return;
+    this.setQrMode('place');
+    this.el.qrOverlay.hidden = false;
+  }
+  closeQR() { this.el.qrOverlay.hidden = true; }
+
+  setQrMode(mode) {
+    this._qrMode = mode;
+    this.el.qrTabPlace.classList.toggle('active', mode === 'place');
+    this.el.qrTabDir.classList.toggle('active', mode === 'dir');
+    this.renderQR();
+  }
+
+  async renderQR() {
+    if (!this.target) return;
+    const { lat, lon } = this.target;
+    // Onward map links (directions) — work whichever app the scanner uses.
+    this.el.qrGmaps.href = this.directionsUrl();
+    this.el.qrAmaps.href = `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
+    this.el.qrOsm.href = `https://www.openstreetmap.org/directions?to=${lat}%2C${lon}`;
+
+    const text = this._qrMode === 'dir' ? this.directionsUrl() : this.shareUrl();
+    this.el.qrCaption.textContent = this._qrMode === 'dir'
+      ? 'Scan for directions in Google Maps'
+      : 'Scan to open this place in SayWhere';
+    this.el.qrCode.textContent = '…';
+    try {
+      const factory = await loadQRLib();
+      const qr = factory(0, 'M');
+      qr.addData(text);
+      qr.make();
+      this.el.qrCode.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    } catch (_) {
+      this.el.qrCode.textContent = 'QR unavailable offline';
+    }
   }
 
   updateDirectionsButton(active) {
@@ -1614,6 +1692,7 @@ class UIController {
           <button type="button" class="icon-btn btn-share" data-phrase="${primary}" aria-label="Share" title="Share">${ICONS.share}</button>
           <button type="button" class="icon-btn btn-save" data-phrase="${primary}" aria-label="Save" title="Save">${ICONS.save}</button>
           <button type="button" class="icon-btn btn-offline" aria-label="Cache area for offline" title="Cache area for offline">${ICONS.cache}</button>
+          <button type="button" class="icon-btn btn-qr" aria-label="Show QR code" title="Show QR code">${ICONS.qr}</button>
         </div>
         <form class="save-form" hidden>
           <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
@@ -1646,6 +1725,7 @@ class UIController {
           <button type="button" class="icon-btn btn-share" data-phrase="${phrase}" aria-label="Share" title="Share">${ICONS.share}</button>
           <button type="button" class="icon-btn btn-save" data-phrase="${phrase}" aria-label="Save" title="Save">${ICONS.save}</button>
           <button type="button" class="icon-btn btn-offline" aria-label="Cache area for offline" title="Cache area for offline">${ICONS.cache}</button>
+          <button type="button" class="icon-btn btn-qr" aria-label="Show QR code" title="Show QR code">${ICONS.qr}</button>
         </div>
         <form class="save-form" hidden>
           <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
@@ -1705,7 +1785,9 @@ class UIController {
           <dt>Address</dt><dd class="result-address"><button type="button" class="link-btn addr-show">Show nearest address</button></dd>
         </dl>
         <div class="coords-actions">
-          <a class="btn-ghost" href="https://www.openstreetmap.org/?mlat=${coords.latitude}&mlon=${coords.longitude}#map=18/${coords.latitude}/${coords.longitude}" target="_blank" rel="noopener">Open in OSM</a>
+          <a class="btn-ghost" href="https://www.google.com/maps/dir/?api=1&destination=${coords.latitude},${coords.longitude}" target="_blank" rel="noopener">Google&nbsp;Maps</a>
+          <a class="btn-ghost" href="https://maps.apple.com/?daddr=${coords.latitude},${coords.longitude}&dirflg=d" target="_blank" rel="noopener">Apple&nbsp;Maps</a>
+          <a class="btn-ghost" href="https://www.openstreetmap.org/directions?to=${coords.latitude}%2C${coords.longitude}" target="_blank" rel="noopener">OSM</a>
           <button type="button" class="btn-ghost btn-copy-coords" data-coords="${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}">Copy coords</button>
         </div>
       </details>`;
@@ -1730,6 +1812,9 @@ class UIController {
     });
     this.el.results.querySelectorAll('.btn-offline').forEach((btn) => {
       btn.addEventListener('click', () => this.downloadOffline(btn));
+    });
+    this.el.results.querySelectorAll('.btn-qr').forEach((btn) => {
+      btn.addEventListener('click', () => this.openQR());
     });
     // Reverse-geocode the nearest address only on an explicit button press.
     const addrBtn = this.el.results.querySelector('.addr-show');

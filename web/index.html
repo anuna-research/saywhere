@@ -496,6 +496,27 @@
     dl.coords code { font-family: var(--mono); font-size: .82rem; }
     .coords-actions { display: flex; gap: 8px; }
 
+    /* QR hand-off overlay */
+    .qr-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; }
+    .qr-overlay[hidden] { display: none; }
+    .qr-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .55); }
+    .qr-card {
+      position: relative; z-index: 1;
+      background: var(--bg); color: var(--text);
+      border-radius: 16px; padding: 20px 18px 16px;
+      width: min(86vw, 320px); text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+    }
+    .qr-close { position: absolute; top: 6px; right: 10px; background: none; border: none; font-size: 1.6rem; line-height: 1; color: var(--text-2); cursor: pointer; }
+    .qr-tabs { display: inline-flex; gap: 4px; background: var(--bg-2); padding: 4px; border-radius: 10px; margin-bottom: 14px; }
+    .qr-tab { border: none; background: transparent; font: inherit; font-size: .85rem; font-weight: 600; color: var(--text-2); padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+    .qr-tab.active { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+    .qr-code { width: 224px; height: 224px; margin: 0 auto; background: #fff; border-radius: 10px; padding: 8px; display: grid; place-items: center; }
+    .qr-code svg { width: 100%; height: 100%; display: block; }
+    .qr-caption { font-size: .82rem; color: var(--text-2); margin: 12px 0 8px; line-height: 1.4; }
+    .qr-links { font-size: .85rem; color: var(--text-2); margin: 0; }
+    .qr-links a { color: var(--accent); text-decoration: none; }
+
     /* Toast — copy/share confirmation (top-center, clears the bottom sheet) */
     .toast {
       position: fixed;
@@ -667,6 +688,25 @@
       </div>
     </div>
   </section>
+
+  <!-- QR hand-off overlay -->
+  <div id="qr-overlay" class="qr-overlay" hidden>
+    <div class="qr-backdrop"></div>
+    <div class="qr-card" role="dialog" aria-modal="true" aria-label="Share location QR code">
+      <button id="qr-close" class="qr-close" type="button" aria-label="Close">&times;</button>
+      <div class="qr-tabs">
+        <button id="qr-tab-place" class="qr-tab active" type="button">Location</button>
+        <button id="qr-tab-dir" class="qr-tab" type="button">Directions</button>
+      </div>
+      <div id="qr-code" class="qr-code"></div>
+      <p id="qr-caption" class="qr-caption"></p>
+      <p class="qr-links">Open in
+        <a id="qr-gmaps" target="_blank" rel="noopener">Google&nbsp;Maps</a> ·
+        <a id="qr-amaps" target="_blank" rel="noopener">Apple&nbsp;Maps</a> ·
+        <a id="qr-osm" target="_blank" rel="noopener">OSM</a>
+      </p>
+    </div>
+  </div>
 
   <script type="module" src="/js/app.js"></script>
 </body>

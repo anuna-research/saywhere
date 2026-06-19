@@ -8,6 +8,7 @@ A lightweight, static web application for encoding/decoding SayWhere phrases and
 - **Interactive Decoding**: Paste or type phrases to see locations instantly
 - **Live Map Visualization**: Click-to-encode, marker placement, bounding boxes
 - **URL Sharing**: Clean, memorable URLs for sharing locations (e.g., `/word1/word2/word3`)
+- **QR hand-off**: a QR button on results shows a scannable code — "Location" (the SayWhere link) or "Directions" (a Google Maps directions URL, e.g. to show a taxi driver: scan → turn-by-turn). Results also link out to Google/Apple/OSM directions. QR is generated client-side (no third-party API), lazy-loaded only when opened
 - **Address Search**: type a place or address to geocode it (via OpenStreetMap Nominatim) and turn it into a phrase; you can also paste a `lat, lon` pair (e.g. from Google Maps) into the search box or the Latitude field. Search-on-submit, biased to the current view, throttled and cached per Nominatim policy. Note: address queries are sent to OSM — encoding/decoding itself stays in the browser
 - **Nearest Address**: expand "Coordinates & details" on a result and the nearest street address is reverse-geocoded into an Address row (via Nominatim; the coordinate is sent to OSM only when you open the section)
 - **Geolocation Support**: "Use My Location" button for quick encoding
