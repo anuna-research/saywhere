@@ -494,7 +494,7 @@
     dl.coords dt { color: var(--text-2); font-weight: 600; }
     dl.coords dd { margin: 0; }
     dl.coords code { font-family: var(--mono); font-size: .82rem; }
-    .coords-actions { display: flex; gap: 8px; }
+    .coords-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
     /* QR hand-off overlay */
     .qr-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; }
@@ -695,8 +695,8 @@
     <div class="qr-card" role="dialog" aria-modal="true" aria-label="Share location QR code">
       <button id="qr-close" class="qr-close" type="button" aria-label="Close">&times;</button>
       <div class="qr-tabs">
-        <button id="qr-tab-place" class="qr-tab active" type="button">Location</button>
-        <button id="qr-tab-dir" class="qr-tab" type="button">Directions</button>
+        <button id="qr-tab-place" class="qr-tab active" type="button">SayWhere</button>
+        <button id="qr-tab-dir" class="qr-tab" type="button">Map (geo:)</button>
       </div>
       <div id="qr-code" class="qr-code"></div>
       <p id="qr-caption" class="qr-caption"></p>

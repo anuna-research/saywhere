@@ -880,7 +880,7 @@ class UIController {
     this.el.qrClose.addEventListener('click', () => this.closeQR());
     this.el.qrOverlay.querySelector('.qr-backdrop').addEventListener('click', () => this.closeQR());
     this.el.qrTabPlace.addEventListener('click', () => this.setQrMode('place'));
-    this.el.qrTabDir.addEventListener('click', () => this.setQrMode('dir'));
+    this.el.qrTabDir.addEventListener('click', () => this.setQrMode('geo'));
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeQR(); });
 
     this.resetPeek();
@@ -1042,6 +1042,13 @@ class UIController {
     const { lat, lon } = this.target;
     return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
   }
+  // RFC 5870 geo: URI — vendor-neutral; the scanner's phone offers its own map
+  // app. Includes altitude (metres, WGS-84) when set.
+  geoUri() {
+    const { lat, lon } = this.target;
+    const base = `geo:${lat.toFixed(6)},${lon.toFixed(6)}`;
+    return this._altitude ? `${base},${this._altitude}` : base;
+  }
 
   openQR() {
     if (!this.target) return;
@@ -1050,24 +1057,34 @@ class UIController {
   }
   closeQR() { this.el.qrOverlay.hidden = true; }
 
+  // Map links that just open the location (a pin) — used for a single place.
+  locationLinks(lat, lon) {
+    return {
+      google: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`,
+      apple: `https://maps.apple.com/?ll=${lat},${lon}&q=${lat},${lon}`,
+      osm: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`,
+    };
+  }
+
   setQrMode(mode) {
     this._qrMode = mode;
     this.el.qrTabPlace.classList.toggle('active', mode === 'place');
-    this.el.qrTabDir.classList.toggle('active', mode === 'dir');
+    this.el.qrTabDir.classList.toggle('active', mode === 'geo');
     this.renderQR();
   }
 
   async renderQR() {
     if (!this.target) return;
     const { lat, lon } = this.target;
-    // Onward map links (directions) — work whichever app the scanner uses.
-    this.el.qrGmaps.href = this.directionsUrl();
-    this.el.qrAmaps.href = `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
-    this.el.qrOsm.href = `https://www.openstreetmap.org/directions?to=${lat}%2C${lon}`;
+    // "Open in" links just show the location (single place).
+    const L = this.locationLinks(lat, lon);
+    this.el.qrGmaps.href = L.google;
+    this.el.qrAmaps.href = L.apple;
+    this.el.qrOsm.href = L.osm;
 
-    const text = this._qrMode === 'dir' ? this.directionsUrl() : this.shareUrl();
-    this.el.qrCaption.textContent = this._qrMode === 'dir'
-      ? 'Scan for directions in Google Maps'
+    const text = this._qrMode === 'geo' ? this.geoUri() : this.shareUrl();
+    this.el.qrCaption.textContent = this._qrMode === 'geo'
+      ? 'Scan to open in a map app (geo: / RFC 5870)'
       : 'Scan to open this place in SayWhere';
     this.el.qrCode.textContent = '…';
     try {
@@ -1553,7 +1570,7 @@ class UIController {
         b.coordinates.latitude, b.coordinates.longitude,
       );
 
-      this.renderRoute(from, to, dist, bearing);
+      this.renderRoute(from, to, a.coordinates, b.coordinates, dist, bearing);
       this.map.setLocation(b.coordinates.latitude, b.coordinates.longitude, null, null, false, false); // destination pin, no view change
       this.map.setRoute(a.coordinates.latitude, a.coordinates.longitude, b.coordinates.latitude, b.coordinates.longitude, true, fly);
       this.updateWay(dist, bearing);
@@ -1739,7 +1756,11 @@ class UIController {
     this.updatePeek(phrase);
   }
 
-  renderRoute(from, to, dist, bearing) {
+  renderRoute(from, to, a, b, dist, bearing) {
+    // In route mode the map links give directions A → B.
+    const g = `https://www.google.com/maps/dir/?api=1&origin=${a.latitude},${a.longitude}&destination=${b.latitude},${b.longitude}`;
+    const ap = `https://maps.apple.com/?saddr=${a.latitude},${a.longitude}&daddr=${b.latitude},${b.longitude}&dirflg=d`;
+    const o = `https://www.openstreetmap.org/directions?from=${a.latitude}%2C${a.longitude}&to=${b.latitude}%2C${b.longitude}`;
     this.el.results.innerHTML = `
       <div class="result-card">
         <div class="result-meta">Route · as the crow flies</div>
@@ -1751,6 +1772,11 @@ class UIController {
           <dt>From</dt><dd>${this.routeEndpointHtml(from)}</dd>
           <dt>To</dt><dd>${this.routeEndpointHtml(to)}</dd>
         </dl>
+        <div class="coords-actions">
+          <a class="btn-ghost" href="${g}" target="_blank" rel="noopener">Google&nbsp;Maps</a>
+          <a class="btn-ghost" href="${ap}" target="_blank" rel="noopener">Apple&nbsp;Maps</a>
+          <a class="btn-ghost" href="${o}" target="_blank" rel="noopener">OSM</a>
+        </div>
       </div>
     `;
   }
@@ -1785,9 +1811,9 @@ class UIController {
           <dt>Address</dt><dd class="result-address"><button type="button" class="link-btn addr-show">Show nearest address</button></dd>
         </dl>
         <div class="coords-actions">
-          <a class="btn-ghost" href="https://www.google.com/maps/dir/?api=1&destination=${coords.latitude},${coords.longitude}" target="_blank" rel="noopener">Google&nbsp;Maps</a>
-          <a class="btn-ghost" href="https://maps.apple.com/?daddr=${coords.latitude},${coords.longitude}&dirflg=d" target="_blank" rel="noopener">Apple&nbsp;Maps</a>
-          <a class="btn-ghost" href="https://www.openstreetmap.org/directions?to=${coords.latitude}%2C${coords.longitude}" target="_blank" rel="noopener">OSM</a>
+          <a class="btn-ghost" href="https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}" target="_blank" rel="noopener">Google&nbsp;Maps</a>
+          <a class="btn-ghost" href="https://maps.apple.com/?ll=${coords.latitude},${coords.longitude}&q=${coords.latitude},${coords.longitude}" target="_blank" rel="noopener">Apple&nbsp;Maps</a>
+          <a class="btn-ghost" href="https://www.openstreetmap.org/?mlat=${coords.latitude}&mlon=${coords.longitude}#map=18/${coords.latitude}/${coords.longitude}" target="_blank" rel="noopener">OSM</a>
           <button type="button" class="btn-ghost btn-copy-coords" data-coords="${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}">Copy coords</button>
         </div>
       </details>`;
