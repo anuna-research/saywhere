@@ -1042,12 +1042,15 @@ class UIController {
     const { lat, lon } = this.target;
     return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
   }
-  // RFC 5870 geo: URI — vendor-neutral; the scanner's phone offers its own map
-  // app. Includes altitude (metres, WGS-84) when set.
+  // geo: URI (RFC 5870 core) for handing off to any map app. The bare
+  // `geo:lat,lon` only *centres* the map in Google Maps; the `?q=lat,lon` query
+  // (Android geo-intent extension) drops an actual pin. Coordinates go in both
+  // the path (read by strict RFC 5870 parsers) and the query (read by map apps);
+  // no label, to stay unambiguous for apps that text-search the query.
   geoUri() {
     const { lat, lon } = this.target;
-    const base = `geo:${lat.toFixed(6)},${lon.toFixed(6)}`;
-    return this._altitude ? `${base},${this._altitude}` : base;
+    const ll = `${lat.toFixed(6)},${lon.toFixed(6)}`;
+    return `geo:${ll}?q=${ll}`;
   }
 
   openQR() {
