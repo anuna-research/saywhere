@@ -395,7 +395,9 @@ class MapController {
 
   onMapClick(cb) { this.clickCallback = cb; }
 
-  setLocation(lat, lon, bounds = null, zoom = null) {
+  // fly: animate the camera (smooth contextual zoom) instead of snapping.
+  // move: false draws the marker/box without changing the view (caller frames it).
+  setLocation(lat, lon, bounds = null, zoom = null, fly = false, move = true) {
     if (!this.map) { this.pending = { lat, lon, bounds, zoom }; return; }
     const L = window.L;
     this.clear();
@@ -405,11 +407,20 @@ class MapController {
       this.boundingBox = L.rectangle(rect, {
         color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
       }).addTo(this.map);
-      this.map.fitBounds(rect, { padding: this.fitPadding(), maxZoom: 19 });
-    } else if (zoom !== null) {
-      this.map.setView([lat, lon], zoom);
-    } else {
-      this.map.panTo([lat, lon]);
+      if (move) {
+        const opts = { padding: this.fitPadding(), maxZoom: 19 };
+        if (fly) this.map.flyToBounds(rect, { ...opts, duration: 1.0 });
+        else this.map.fitBounds(rect, opts);
+      }
+    } else if (move) {
+      if (zoom !== null) {
+        if (fly) this.map.flyTo([lat, lon], zoom, { duration: 1.0 });
+        else this.map.setView([lat, lon], zoom);
+      } else if (fly) {
+        this.map.flyTo([lat, lon], this.map.getZoom(), { duration: 0.8 });
+      } else {
+        this.map.panTo([lat, lon]);
+      }
     }
   }
 
@@ -420,7 +431,7 @@ class MapController {
   }
 
   // Draw / update the "you → target" line and start dot. fit=true frames both points once.
-  setRoute(fromLat, fromLon, toLat, toLon, fit = false) {
+  setRoute(fromLat, fromLon, toLat, toLon, fit = false, fly = false) {
     if (!this.map) return;
     const L = window.L;
     const latlngs = [[fromLat, fromLon], [toLat, toLon]];
@@ -436,7 +447,11 @@ class MapController {
     } else {
       this.routeLine.setLatLngs(latlngs);
     }
-    if (fit) this.map.fitBounds(latlngs, { padding: this.fitPadding(), maxZoom: 17 });
+    if (fit) {
+      const opts = { padding: this.fitPadding(), maxZoom: 17 };
+      if (fly) this.map.flyToBounds(latlngs, { ...opts, duration: 1.0 });
+      else this.map.fitBounds(latlngs, opts);
+    }
   }
 
   clearRoute() {
@@ -647,7 +662,7 @@ class UIController {
       this.setMode('encode');
       this.el.lat.value = lat.toFixed(6);
       this.el.lon.value = lon.toFixed(6);
-      this.handleEncode();
+      this.handleEncode(true); // fly in for context
       // Words now show in the peek bar, so keep the map prominent.
       this.sheet.reflow();
     });
@@ -769,38 +784,39 @@ class UIController {
   bind() {
     this.el.tabEncode.addEventListener('click', () => this.setMode('encode'));
     this.el.tabDecode.addEventListener('click', () => this.setMode('decode'));
-    this.el.encodeBtn.addEventListener('click', () => this.handleEncode());
-    this.el.decodeBtn.addEventListener('click', () => this.handleDecode());
+    // Explicit actions fly the camera in for context; typing/dragging stays instant.
+    this.el.encodeBtn.addEventListener('click', () => this.handleEncode(true));
+    this.el.decodeBtn.addEventListener('click', () => this.handleDecode(true));
     this.el.clearBtn.addEventListener('click', () => this.handleClear());
     this.el.locateBtn.addEventListener('click', () => this.handleUseLocation());
     this.el.locateFab.addEventListener('click', () => this.handleUseLocation());
 
     this.el.precision.addEventListener('input', (e) => {
       this.updatePrecisionLabel(parseInt(e.target.value));
-      if (this.el.lat.value && this.el.lon.value) this.handleEncode();
+      if (this.el.lat.value && this.el.lon.value) this.handleEncode(); // instant while dragging
     });
 
     this.el.phrase.addEventListener('input', () => this.debouncedDecode());
-    this.el.phrase.addEventListener('paste', () => setTimeout(() => this.handleDecode(), 50));
+    this.el.phrase.addEventListener('paste', () => setTimeout(() => this.handleDecode(true), 50));
 
     // Route tab
     this.el.tabRoute.addEventListener('click', () => this.setMode('route'));
-    this.el.routeBtn.addEventListener('click', () => this.runRoute());
+    this.el.routeBtn.addEventListener('click', () => this.runRoute(true));
     this.el.routeSwap.addEventListener('click', () => {
       const f = this.el.routeFrom.value;
       this.el.routeFrom.value = this.el.routeTo.value;
       this.el.routeTo.value = f;
-      this.runRoute();
+      this.runRoute(true);
     });
     this.el.routeFrom.addEventListener('input', () => this.debouncedRoute());
     this.el.routeTo.addEventListener('input', () => this.debouncedRoute());
 
     const enter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
-    enter(this.el.lat, () => this.handleEncode());
-    enter(this.el.lon, () => this.handleEncode());
-    enter(this.el.phrase, () => this.handleDecode());
-    enter(this.el.routeFrom, () => this.runRoute());
-    enter(this.el.routeTo, () => this.runRoute());
+    enter(this.el.lat, () => this.handleEncode(true));
+    enter(this.el.lon, () => this.handleEncode(true));
+    enter(this.el.phrase, () => this.handleDecode(true));
+    enter(this.el.routeFrom, () => this.runRoute(true));
+    enter(this.el.routeTo, () => this.runRoute(true));
   }
 
   setMode(mode) {
@@ -829,7 +845,7 @@ class UIController {
   }
 
   /* ---- Actions ---- */
-  handleEncode() {
+  handleEncode(fly = false) {
     try {
       this.clearError();
       this.stopDirections(); // showing a single place — drop any active route line
@@ -844,7 +860,7 @@ class UIController {
       this.renderEncode(result, precision);
 
       const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
-      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision]);
+      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly);
       this.setTarget(decoded.coordinates.latitude, decoded.coordinates.longitude);
 
       const target = includeChecksum && result.phrasesWithChecksum
@@ -856,7 +872,7 @@ class UIController {
     }
   }
 
-  handleDecode() {
+  handleDecode(fly = false) {
     try {
       this.clearError();
       this.stopDirections(); // showing a single place — drop any active route line
@@ -865,7 +881,7 @@ class UIController {
       const altitude = this.getAltitude();
       const result = this.decoder.decode(phrase, altitude);
       this.renderDecode(result, phrase);
-      this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds);
+      this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds, null, fly);
       this.setTarget(result.coordinates.latitude, result.coordinates.longitude);
       this.router.navigateToPhrase(phrase, altitude, true);
     } catch (e) {
@@ -888,7 +904,7 @@ class UIController {
   }
 
   // Distance + bearing between two SayWhere phrases (no GPS needed).
-  runRoute() {
+  runRoute(fly = false) {
     try {
       this.clearError();
       this.stopDirections(); // route owns the map line + readout from here
@@ -904,8 +920,8 @@ class UIController {
       );
 
       this.renderRoute(from, to, dist, bearing);
-      this.map.setLocation(b.coordinates.latitude, b.coordinates.longitude); // destination pin
-      this.map.setRoute(a.coordinates.latitude, a.coordinates.longitude, b.coordinates.latitude, b.coordinates.longitude, true);
+      this.map.setLocation(b.coordinates.latitude, b.coordinates.longitude, null, null, false, false); // destination pin, no view change
+      this.map.setRoute(a.coordinates.latitude, a.coordinates.longitude, b.coordinates.latitude, b.coordinates.longitude, true, fly);
       this.updateWay(dist, bearing);
       this.updatePeek(to);
     } catch (e) {
@@ -950,7 +966,7 @@ class UIController {
         this.setMode('encode');
         this.el.lat.value = pos.coords.latitude.toFixed(6);
         this.el.lon.value = pos.coords.longitude.toFixed(6);
-        this.handleEncode();
+        this.handleEncode(true);
         this.sheet && this.sheet.expand();
         fab.classList.remove('loading');
         this.el.locateBtn.disabled = false;
