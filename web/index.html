@@ -392,6 +392,8 @@
     .btn-ghost:active { background: var(--bg-3); }
     .btn-directions.active { background: var(--accent); color: #fff; border-color: transparent; }
 
+    dd.result-address { line-height: 1.4; word-break: break-word; }
+
     details.result-extra { margin-bottom: 12px; }
     details.result-extra > summary {
       cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--text-2);
@@ -500,7 +502,7 @@
         <p class="hint">Search an address, tap the map, use your location, or type coordinates.</p>
         <label class="field" for="address">Find a place or address</label>
         <div class="search-row">
-          <input type="text" id="address" placeholder="e.g. Eiffel Tower, Paris" autocapitalize="off" autocomplete="off">
+          <input type="text" id="address" placeholder="e.g. Eiffel Tower, or -33.8812, 151.1279" autocapitalize="off" autocomplete="off">
           <button type="button" id="search-btn" class="primary">Search</button>
         </div>
         <p class="hint">Address search queries OpenStreetMap (your text leaves the browser).</p>

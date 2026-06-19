@@ -340,6 +340,17 @@ function fmtDistance(m) {
   return `${Math.round(m / 1000)} km`;
 }
 
+// Parse a "lat, lon" pair (e.g. Google's "-33.881206, 151.127930"); comma or
+// whitespace separated. Returns {lat, lon} or null.
+function parseLatLon(s) {
+  const m = String(s).trim().match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]);
+  const lon = parseFloat(m[2]);
+  if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  return { lat, lon };
+}
+
 /* ---- Offline tiles ---- */
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -972,6 +983,19 @@ class UIController {
 
     this.el.searchBtn.addEventListener('click', () => this.handleSearch());
 
+    // Split a pasted "lat, lon" pair across the two coordinate fields. Handled
+    // on paste because a type=number field rejects the comma'd string outright.
+    this.el.lat.addEventListener('paste', (e) => {
+      const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+      const c = parseLatLon(text);
+      if (c) {
+        e.preventDefault();
+        this.el.lat.value = c.lat.toFixed(6);
+        this.el.lon.value = c.lon.toFixed(6);
+        this.handleEncode(true);
+      }
+    });
+
     this.el.precision.addEventListener('input', (e) => {
       this.updatePrecisionLabel(parseInt(e.target.value));
       if (this.el.lat.value && this.el.lon.value) this.handleEncode(); // instant while dragging
@@ -1032,6 +1056,18 @@ class UIController {
   async handleSearch() {
     const q = this.el.address.value.trim();
     if (!q) return;
+
+    // Accept a pasted "lat, lon" pair directly — no geocoding needed.
+    const coord = parseLatLon(q);
+    if (coord) {
+      this.setMode('encode');
+      this.el.lat.value = coord.lat.toFixed(6);
+      this.el.lon.value = coord.lon.toFixed(6);
+      this.handleEncode(true);
+      if (this.sheet) this.sheet.expand();
+      return;
+    }
+
     if (!this._geoCache) this._geoCache = new Map();
 
     const apply = (hit) => {
@@ -1362,7 +1398,7 @@ class UIController {
 
   coordsBlock(coords, geohash, altitude, checksumWord, bounds) {
     return `
-      <details class="result-extra">
+      <details class="result-extra coords-details">
         <summary>Coordinates & details</summary>
         <dl class="coords">
           <dt>Latitude</dt><dd>${coords.latitude.toFixed(6)}°</dd>
@@ -1370,6 +1406,7 @@ class UIController {
           ${altitude ? `<dt>Altitude</dt><dd>${altitude} m</dd>` : ''}
           <dt>Geohash</dt><dd><code>${geohash}</code></dd>
           ${checksumWord ? `<dt>Checksum</dt><dd><code>${checksumWord}</code> (CRC-8)</dd>` : ''}
+          <dt>Address</dt><dd class="result-address" data-state="idle">—</dd>
         </dl>
         <div class="coords-actions">
           <a class="btn-ghost" href="https://www.openstreetmap.org/?mlat=${coords.latitude}&mlon=${coords.longitude}#map=18/${coords.latitude}/${coords.longitude}" target="_blank" rel="noopener">Open in OSM</a>
@@ -1398,8 +1435,42 @@ class UIController {
     this.el.results.querySelectorAll('.btn-offline').forEach((btn) => {
       btn.addEventListener('click', () => this.downloadOffline(btn));
     });
+    // Reverse-geocode the nearest address when "Coordinates & details" opens
+    // (opt-in — the request only fires when the user expands the section).
+    const details = this.el.results.querySelector('.coords-details');
+    if (details) details.addEventListener('toggle', () => { if (details.open) this.loadAddress(details); });
     // Reflect directions state on the freshly-rendered button.
     this.updateDirectionsButton(this.watchId !== null);
+  }
+
+  async reverseGeocode(lat, lon) {
+    if (!this._revCache) this._revCache = new Map();
+    const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+    if (this._revCache.has(key)) return this._revCache.get(key);
+    const lang = navigator.language || 'en';
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18`
+      + `&lat=${lat}&lon=${lon}&accept-language=${encodeURIComponent(lang)}`;
+    const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+    const d = resp.ok ? await resp.json() : null;
+    const name = d && d.display_name ? d.display_name : null;
+    this._revCache.set(key, name);
+    return name;
+  }
+
+  // Fill the Address row inside the details with the nearest street address.
+  async loadAddress(details) {
+    const dd = details.querySelector('.result-address');
+    if (!dd || dd.dataset.state === 'done' || dd.dataset.state === 'loading' || !this.target) return;
+    dd.dataset.state = 'loading';
+    dd.textContent = 'Looking up…';
+    try {
+      const name = await this.reverseGeocode(this.target.lat, this.target.lon);
+      dd.textContent = name || 'No address found nearby';
+      dd.dataset.state = 'done';
+    } catch (_) {
+      dd.textContent = 'Address lookup failed';
+      dd.dataset.state = 'idle';
+    }
   }
 
   async share(phrase) {
