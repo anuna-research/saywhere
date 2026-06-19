@@ -903,6 +903,7 @@ class UIController {
     if (!navigator.geolocation) { this.showError('Geolocation is not supported by your browser.'); return; }
     this._dirFirst = true;
     this.updateDirectionsButton(true);
+    this.startCompass(); // called from the button click → can request iOS permission
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -925,20 +926,71 @@ class UIController {
 
   stopDirections() {
     if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
+    this.stopCompass();
     this.map.clearRoute();
     this.clearWay();
     this.updateDirectionsButton(false);
   }
 
   updateWay(dist, bearing) {
-    const html = `<span class="way-arrow" style="transform:rotate(${bearing.toFixed(0)}deg)">↑</span>`
+    this._bearing = bearing;
+    const html = `<span class="way-arrow">↑</span>`
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
     for (const el of [this.el.peekWay, this.el.wayfinding]) {
       if (!el) continue;
       el.innerHTML = html;
       el.hidden = false;
     }
+    this.updateArrow();
     if (this.sheet) this.sheet.reflow();
+  }
+
+  // Point the arrow. While Directions is active and the device compass is
+  // available, point it relative to where the phone faces (bearing − heading);
+  // otherwise relative to north (map-up).
+  updateArrow() {
+    if (this._bearing == null) return;
+    const useHeading = this.watchId !== null && this._heading != null;
+    const rot = (((useHeading ? this._bearing - this._heading : this._bearing) % 360) + 360) % 360;
+    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+      const a = el && el.querySelector('.way-arrow');
+      if (a) a.style.transform = `rotate(${rot.toFixed(0)}deg)`;
+    }
+  }
+
+  // Device compass (DeviceOrientation). iOS needs a permission prompt fired
+  // from a user gesture — hence called from the Directions button click.
+  startCompass() {
+    if (this._compassOn) return;
+    const begin = () => {
+      if (this._compassOn) return;
+      this._onOrient = (e) => {
+        let h = null;
+        if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading; // iOS
+        else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360; // standard
+        if (h == null || isNaN(h)) return;
+        if (this._heading == null || Math.abs(h - this._heading) > 1) { this._heading = h; this.updateArrow(); }
+      };
+      window.addEventListener('deviceorientationabsolute', this._onOrient, true);
+      window.addEventListener('deviceorientation', this._onOrient, true);
+      this._compassOn = true;
+    };
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') {
+      D.requestPermission().then((r) => { if (r === 'granted') begin(); }).catch(() => {});
+    } else if (D) {
+      begin();
+    }
+  }
+
+  stopCompass() {
+    if (this._onOrient) {
+      window.removeEventListener('deviceorientationabsolute', this._onOrient, true);
+      window.removeEventListener('deviceorientation', this._onOrient, true);
+      this._onOrient = null;
+    }
+    this._compassOn = false;
+    this._heading = null;
   }
 
   clearWay() {
