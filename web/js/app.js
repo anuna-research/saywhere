@@ -905,6 +905,7 @@ class UIController {
     this._dirFirst = true;
     this.updateDirectionsButton(true);
     if (this.sheet) this.sheet.collapse(); // minimise the sheet so the map shows
+    this.startCompass(); // rotate the arrow as the phone turns (needs a gesture on iOS)
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -927,23 +928,70 @@ class UIController {
 
   stopDirections() {
     if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
+    this.stopCompass();
     this.map.clearRoute();
     this.clearWay();
     this.updateDirectionsButton(false);
   }
 
-  // A small arrow pointing the bearing to the location (relative to north, i.e.
-  // the north-up map) alongside the distance + compass readout.
+  // The arrow points to the destination. With a live device heading (Directions
+  // on a phone) it rotates as you turn — bearing − heading; otherwise it's
+  // north-relative (matches the north-up map / static Route).
   updateWay(dist, bearing) {
-    // The arrow is a CSS background on .way-arrow; just rotate the box.
-    const html = `<span class="way-arrow" aria-hidden="true" style="transform:rotate(${Math.round(bearing)}deg)"></span>`
+    this._bearing = bearing;
+    const html = '<span class="way-arrow" aria-hidden="true"></span>'
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
     for (const el of [this.el.peekWay, this.el.wayfinding]) {
       if (!el) continue;
       el.innerHTML = html;
       el.hidden = false;
     }
+    this.applyRotation();
     if (this.sheet) this.sheet.reflow();
+  }
+
+  applyRotation() {
+    if (this._bearing == null) return;
+    const rot = ((((this._heading != null ? this._bearing - this._heading : this._bearing)) % 360) + 360) % 360;
+    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+      const a = el && el.querySelector('.way-arrow');
+      if (a) a.style.transform = `rotate(${rot.toFixed(0)}deg)`;
+    }
+  }
+
+  // Device compass (DeviceOrientation). iOS needs a permission prompt from a
+  // user gesture — hence started from the Directions button tap.
+  startCompass() {
+    if (this._compassOn) return;
+    const begin = () => {
+      if (this._compassOn) return;
+      this._onOrient = (e) => {
+        let h = null;
+        if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading; // iOS
+        else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360; // standard
+        if (h == null || isNaN(h)) return;
+        if (this._heading == null || Math.abs(h - this._heading) > 1) { this._heading = h; this.applyRotation(); }
+      };
+      window.addEventListener('deviceorientationabsolute', this._onOrient, true);
+      window.addEventListener('deviceorientation', this._onOrient, true);
+      this._compassOn = true;
+    };
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') {
+      D.requestPermission().then((r) => { if (r === 'granted') begin(); }).catch(() => {});
+    } else if (D) {
+      begin();
+    }
+  }
+
+  stopCompass() {
+    if (this._onOrient) {
+      window.removeEventListener('deviceorientationabsolute', this._onOrient, true);
+      window.removeEventListener('deviceorientation', this._onOrient, true);
+      this._onOrient = null;
+    }
+    this._compassOn = false;
+    this._heading = null;
   }
 
   clearWay() {
