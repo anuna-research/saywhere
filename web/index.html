@@ -309,6 +309,13 @@
     .search-row { display: flex; gap: 8px; margin-bottom: 6px; }
     .search-row input { margin-top: 0; }
     .search-row button { flex: 0 0 auto; width: auto; padding: 12px 16px; }
+    .suggest { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; background: var(--bg-2); }
+    .suggest[hidden] { display: none; }
+    .suggest li { padding: 9px 12px; cursor: pointer; border-top: 1px solid var(--border); }
+    .suggest li:first-child { border-top: none; }
+    .suggest li:hover, .suggest li:active { background: var(--bg-3); }
+    .suggest .sg-label { font-weight: 600; font-size: .88rem; color: var(--text); }
+    .suggest .sg-phrase { display: block; font-family: var(--mono); font-size: .76rem; color: var(--text-2); margin-top: 2px; word-break: break-word; }
 
     input[type="range"] {
       width: 100%; margin: 10px 0 2px;
@@ -528,9 +535,10 @@
         <p class="hint">Search an address, tap the map, use your location, or type coordinates.</p>
         <label class="field" for="address">Find a place or address</label>
         <div class="search-row">
-          <input type="text" id="address" placeholder="e.g. Eiffel Tower, or -33.8812, 151.1279" autocapitalize="off" autocomplete="off">
+          <input type="text" id="address" placeholder="e.g. Eiffel Tower, a saved label, or -33.88, 151.13" autocapitalize="off" autocomplete="off">
           <button type="button" id="search-btn" class="primary">Search</button>
         </div>
+        <ul id="address-suggest" class="suggest" hidden></ul>
         <p class="hint">Address search queries OpenStreetMap (your text leaves the browser).</p>
         <div class="row">
           <label class="field">Latitude

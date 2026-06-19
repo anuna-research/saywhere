@@ -864,7 +864,7 @@ class UIController {
       encodeBtn: $('encode-btn'), decodeBtn: $('decode-btn'),
       locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
       results: $('results'), error: $('error'),
-      address: $('address'), searchBtn: $('search-btn'),
+      address: $('address'), searchBtn: $('search-btn'), addressSuggest: $('address-suggest'),
       tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'), tabSaved: $('tab-saved'),
       paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'), paneSaved: $('pane-saved'),
       savedList: $('saved-list'),
@@ -985,6 +985,11 @@ class UIController {
     this.el.locateFab.addEventListener('click', () => this.handleUseLocation());
 
     this.el.searchBtn.addEventListener('click', () => this.handleSearch());
+
+    // Typeahead over saved locations.
+    this.el.address.addEventListener('input', () => this.updateSuggest());
+    this.el.address.addEventListener('focus', () => this.updateSuggest());
+    this.el.address.addEventListener('blur', () => setTimeout(() => this.hideSuggest(), 150));
 
     // Split a pasted "lat, lon" pair across the two coordinate fields. Handled
     // on paste because a type=number field rejects the comma'd string outright.
@@ -1178,6 +1183,10 @@ class UIController {
       return;
     }
 
+    // Exact saved-label match → navigate to that saved place (no geocoding).
+    const labelHit = (this.saved || []).find((sv) => sv.label && sv.label.toLowerCase() === q.toLowerCase());
+    if (labelHit) { this.el.address.value = ''; this.hideSuggest(); this.openSaved(labelHit.phrase); return; }
+
     if (!this._geoCache) this._geoCache = new Map();
 
     const apply = (hit) => {
@@ -1215,6 +1224,34 @@ class UIController {
     } finally {
       btn.disabled = false; btn.textContent = orig;
     }
+  }
+
+  // Typeahead: show saved locations matching the search text.
+  updateSuggest() {
+    const q = this.el.address.value.trim().toLowerCase();
+    if (!q || !this.saved || !this.saved.length) { this.hideSuggest(); return; }
+    const matches = this.saved.filter((sv) =>
+      (sv.label && sv.label.toLowerCase().includes(q)) || sv.phrase.toLowerCase().includes(q)).slice(0, 6);
+    if (!matches.length) { this.hideSuggest(); return; }
+    this.el.addressSuggest.innerHTML = matches.map((sv) => `
+      <li data-phrase="${sv.phrase}">
+        <span class="sg-label">${sv.label ? this.esc(sv.label) : sv.phrase}</span>
+        <span class="sg-phrase">${sv.phrase}</span>
+      </li>`).join('');
+    // mousedown fires before the input's blur, so the pick isn't lost.
+    this.el.addressSuggest.querySelectorAll('li').forEach((li) =>
+      li.addEventListener('mousedown', (e) => { e.preventDefault(); this.pickSuggest(li.dataset.phrase); }));
+    this.el.addressSuggest.hidden = false;
+  }
+
+  hideSuggest() {
+    if (this.el.addressSuggest) { this.el.addressSuggest.hidden = true; this.el.addressSuggest.innerHTML = ''; }
+  }
+
+  pickSuggest(phrase) {
+    this.el.address.value = '';
+    this.hideSuggest();
+    this.openSaved(phrase);
   }
 
   /* ---- Actions ---- */
