@@ -466,7 +466,7 @@ class MapController {
     // Inline SVG marker so the pin needs no CDN image — works offline.
     this.pin = L.divIcon({
       className: 'sw-pin',
-      html: '<svg width="28" height="40" viewBox="0 0 28 40" xmlns="http://www.w3.org/2000/svg">'
+      html: '<svg width="28" height="40" viewBox="0 0 28 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">'
         + '<path d="M14 39C13 38 1 24 1 14 1 6.8 6.8 1 14 1s13 5.8 13 13c0 10-12 24-13 25z" fill="#2563eb" stroke="#fff" stroke-width="2"/>'
         + '<circle cx="14" cy="14" r="5.5" fill="#fff"/></svg>',
       iconSize: [28, 40],
@@ -499,10 +499,14 @@ class MapController {
     const draw = () => {
       if (drawn || seq !== this._locSeq || !this.map) return;
       drawn = true;
-      this.marker = L.marker([lat, lon], this.pin ? { icon: this.pin } : undefined).addTo(this.map);
+      // The marker is informational, not a control — keep it out of the a11y
+      // tree (no interactive/button semantics, not keyboard-focusable).
+      const markerOpts = { interactive: false, keyboard: false };
+      if (this.pin) markerOpts.icon = this.pin;
+      this.marker = L.marker([lat, lon], markerOpts).addTo(this.map);
       if (rect) {
         this.boundingBox = L.rectangle(rect, {
-          color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
+          color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12, interactive: false,
         }).addTo(this.map);
       }
     };
@@ -537,13 +541,13 @@ class MapController {
     const latlngs = [[fromLat, fromLon], [toLat, toLon]];
     if (!this.fromMarker) {
       this.fromMarker = L.circleMarker([fromLat, fromLon], {
-        radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1,
+        radius: 7, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1, interactive: false,
       }).addTo(this.map);
     } else {
       this.fromMarker.setLatLng([fromLat, fromLon]);
     }
     if (!this.routeLine) {
-      this.routeLine = L.polyline(latlngs, { color: '#2563eb', weight: 3, dashArray: '6 9', opacity: 0.85 }).addTo(this.map);
+      this.routeLine = L.polyline(latlngs, { color: '#2563eb', weight: 3, dashArray: '6 9', opacity: 0.85, interactive: false }).addTo(this.map);
     } else {
       this.routeLine.setLatLngs(latlngs);
     }
