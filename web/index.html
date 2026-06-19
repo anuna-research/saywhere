@@ -285,6 +285,9 @@
     }
     #phrase, #route-from, #route-to { font-family: var(--mono); letter-spacing: .01em; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 6px; }
+    .search-row input { margin-top: 0; }
+    .search-row button { flex: 0 0 auto; width: auto; padding: 12px 16px; }
 
     input[type="range"] {
       width: 100%; margin: 10px 0 2px;
@@ -494,7 +497,13 @@
 
       <!-- Encode -->
       <div id="pane-encode" role="tabpanel">
-        <p class="hint">Tap anywhere on the map, use your location, or type coordinates.</p>
+        <p class="hint">Search an address, tap the map, use your location, or type coordinates.</p>
+        <label class="field" for="address">Find a place or address</label>
+        <div class="search-row">
+          <input type="text" id="address" placeholder="e.g. Eiffel Tower, Paris" autocapitalize="off" autocomplete="off">
+          <button type="button" id="search-btn" class="primary">Search</button>
+        </div>
+        <p class="hint">Address search queries OpenStreetMap (your text leaves the browser).</p>
         <div class="row">
           <label class="field">Latitude
             <input type="number" id="latitude" placeholder="40.7128" step="0.000001" min="-90" max="90" inputmode="decimal">
@@ -568,7 +577,7 @@
       <div id="results"></div>
 
       <div class="footer-links">
-        100% client-side · no tracking · open source.<br>
+        Encoding & decoding stay in your browser · address search & map tiles use OpenStreetMap · no tracking.<br>
         <a href="https://codeberg.org/anuna/saywhere">Source</a> ·
         <a href="https://codeberg.org/anuna/saywhere/src/branch/main/specs/ietf">Spec</a> ·
         GPL-3.0<br>

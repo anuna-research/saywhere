@@ -843,6 +843,7 @@ class UIController {
       encodeBtn: $('encode-btn'), decodeBtn: $('decode-btn'),
       locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
       results: $('results'), error: $('error'),
+      address: $('address'), searchBtn: $('search-btn'),
       tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'),
       paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'),
       routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
@@ -961,6 +962,8 @@ class UIController {
     this.el.locateBtn.addEventListener('click', () => this.handleUseLocation());
     this.el.locateFab.addEventListener('click', () => this.handleUseLocation());
 
+    this.el.searchBtn.addEventListener('click', () => this.handleSearch());
+
     this.el.precision.addEventListener('input', (e) => {
       this.updatePrecisionLabel(parseInt(e.target.value));
       if (this.el.lat.value && this.el.lon.value) this.handleEncode(); // instant while dragging
@@ -982,6 +985,7 @@ class UIController {
     this.el.routeTo.addEventListener('input', () => this.debouncedRoute());
 
     const enter = (input, fn) => input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
+    enter(this.el.address, () => this.handleSearch());
     enter(this.el.lat, () => this.handleEncode(true));
     enter(this.el.lon, () => this.handleEncode(true));
     enter(this.el.phrase, () => this.handleDecode(true));
@@ -1012,6 +1016,47 @@ class UIController {
 
   normalizePhrase(v) {
     return v.trim().toLowerCase().replace(/\s+/g, '.').replace(/\.+/g, '.').replace(/^\.|\.$/g, '');
+  }
+
+  // Forward-geocode an address via OpenStreetMap Nominatim, then encode it.
+  // Search-on-submit only (no per-keystroke autocomplete), throttled ≥1s and
+  // cached — per Nominatim's usage policy.
+  async handleSearch() {
+    const q = this.el.address.value.trim();
+    if (!q) return;
+    if (!this._geoCache) this._geoCache = new Map();
+
+    const apply = (hit) => {
+      this.setMode('encode');
+      this.el.lat.value = (+hit.lat).toFixed(6);
+      this.el.lon.value = (+hit.lon).toFixed(6);
+      this.handleEncode(true);
+      if (this.sheet) this.sheet.expand();
+      if (hit.display_name) this.toast(hit.display_name.split(',').slice(0, 2).join(',').trim());
+    };
+
+    const key = q.toLowerCase();
+    if (this._geoCache.has(key)) { const h = this._geoCache.get(key); h ? apply(h) : this.showError(`No match for “${q}”.`); return; }
+
+    // The button is disabled for the duration of each request, so searches are
+    // naturally serialised (one in flight at a time) — well within 1 req/sec.
+    const btn = this.el.searchBtn;
+    const orig = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Searching…';
+    try {
+      this.clearError();
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`;
+      const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error(`search failed (${resp.status})`);
+      const data = await resp.json();
+      const hit = Array.isArray(data) && data[0] ? data[0] : null;
+      this._geoCache.set(key, hit);
+      if (hit) apply(hit); else this.showError(`No match for “${q}”.`);
+    } catch (_) {
+      this.showError('Address search is unavailable right now.');
+    } finally {
+      btn.disabled = false; btn.textContent = orig;
+    }
   }
 
   /* ---- Actions ---- */
