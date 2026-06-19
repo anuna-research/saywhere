@@ -7,11 +7,11 @@
   <title>SayWhere — words for any place on Earth</title>
   <meta name="description" content="Turn coordinates into three memorable words and back. Fast, private, open-source geocoding — all in your browser.">
 
-  <!-- Warm up the connections we'll need for the map, then preload the wordlist. -->
+  <!-- Warm up the connections we'll need for the map. -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="preconnect" href="https://tile.openstreetmap.org">
-  <link rel="preload" href="/data/bip39-english.json" as="fetch" type="application/json">
   <link rel="modulepreload" href="/js/app.js">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z' fill='%232563eb'/%3E%3Ccircle cx='12' cy='9' r='2.5' fill='white'/%3E%3C/svg%3E">
 
   <style>
     :root {
@@ -195,7 +195,8 @@
       cursor: default;
     }
     .peek-words .dot { color: var(--accent); padding: 0 1px; }
-    .peek-words .csum { color: var(--text-2); }
+    /* Checksum word: keep it fully legible, mark it with a dotted underline. */
+    .csum { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; }
     .peek-copy {
       flex: 0 0 auto;
       width: 42px; height: 42px;
@@ -409,7 +410,6 @@
       color: var(--text);
     }
     .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
-    .phrase-primary .csum { color: var(--text-2); }
     .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
     /* Icon action buttons */
     .icon-btn {
