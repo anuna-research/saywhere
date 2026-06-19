@@ -236,7 +236,7 @@
     /* ---------- Tabs ---------- */
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 4px;
       background: var(--bg-2);
       padding: 4px;
@@ -248,9 +248,9 @@
       background: transparent;
       color: var(--text-2);
       font: inherit;
-      font-size: .9rem;
+      font-size: .82rem;
       font-weight: 600;
-      padding: 9px 8px;
+      padding: 9px 4px;
       border-radius: 9px;
       cursor: pointer;
       transition: background .15s, color .15s;
@@ -260,6 +260,27 @@
       color: var(--text);
       box-shadow: 0 1px 3px rgba(15,23,42,.12);
     }
+
+    /* ---------- Saved (local favourites) ---------- */
+    .saved-empty { font-size: .85rem; color: var(--text-2); padding: 8px 2px; line-height: 1.5; }
+    .saved-item {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: 11px; padding: 9px 10px; margin-bottom: 8px;
+    }
+    .saved-item .s-open {
+      flex: 1 1 auto; min-width: 0; text-align: left;
+      background: none; border: none; cursor: pointer; font: inherit; padding: 2px;
+    }
+    .saved-item .s-label { display: block; font-weight: 600; color: var(--text); font-size: .9rem; }
+    .saved-item code { font-family: var(--mono); font-size: .82rem; color: var(--text-2); word-break: break-word; }
+    .saved-item .s-open .dot { color: var(--accent); }
+    .saved-item .s-rename, .saved-item .saved-del {
+      flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px;
+      border: 1px solid var(--border); background: transparent; color: var(--text-2);
+      cursor: pointer; font-size: 1rem; line-height: 1;
+    }
+    .btn-save.active { background: var(--accent); color: #fff; border-color: transparent; }
 
     /* ---------- Form ---------- */
     label.field { display: block; margin-bottom: 14px; font-size: .82rem; color: var(--text-2); font-weight: 600; }
@@ -381,6 +402,10 @@
     .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
     .phrase-primary .csum { color: var(--text-2); }
     .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .save-form { display: flex; gap: 8px; margin-top: 10px; }
+    .save-form[hidden] { display: none; }
+    .save-label { flex: 1 1 auto; margin-top: 0; }
+    .save-confirm, .save-cancel { flex: 0 0 auto; padding: 9px 14px; }
     .btn-copy, .btn-ghost {
       font: inherit; font-size: .85rem; font-weight: 600;
       padding: 9px 16px; border-radius: 10px; cursor: pointer;
@@ -490,6 +515,7 @@
         <button id="tab-encode" role="tab" aria-selected="true" class="active">Encode</button>
         <button id="tab-decode" role="tab" aria-selected="false">Decode</button>
         <button id="tab-route" role="tab" aria-selected="false">Route</button>
+        <button id="tab-saved" role="tab" aria-selected="false">Saved</button>
       </div>
 
       <div id="error" role="alert" hidden></div>
@@ -573,6 +599,11 @@
           <button type="button" id="route-btn" class="primary">Show route</button>
           <button type="button" id="route-swap" class="secondary">Swap</button>
         </div>
+      </div>
+
+      <!-- Saved (local favourites) -->
+      <div id="pane-saved" role="tabpanel" hidden>
+        <div id="saved-list"></div>
       </div>
 
       <!-- Results -->

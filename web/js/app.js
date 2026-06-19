@@ -356,6 +356,7 @@ const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const TILE_CACHE = 'saywhere-tiles-v1';
 const OFFLINE_OK = typeof caches !== 'undefined';
+const SAVED_KEY = 'saywhere:saved';
 const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 // Slippy-map tile coordinates (Web Mercator).
@@ -820,6 +821,7 @@ class UIController {
 
   init() {
     this.cache();
+    this.saved = this.loadSaved();
     this.bind();
     this.sheet = new BottomSheet(this.el.sheet);
 
@@ -863,8 +865,9 @@ class UIController {
       locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
       results: $('results'), error: $('error'),
       address: $('address'), searchBtn: $('search-btn'),
-      tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'),
-      paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'),
+      tabEncode: $('tab-encode'), tabDecode: $('tab-decode'), tabRoute: $('tab-route'), tabSaved: $('tab-saved'),
+      paneEncode: $('pane-encode'), paneDecode: $('pane-decode'), paneRoute: $('pane-route'), paneSaved: $('pane-saved'),
+      savedList: $('saved-list'),
       routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
       peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
       wayfinding: $('wayfinding'),
@@ -1001,6 +1004,13 @@ class UIController {
       if (this.el.lat.value && this.el.lon.value) this.handleEncode(); // instant while dragging
     });
 
+    // Re-encode when the checksum toggle / altitude change so the phrase updates.
+    this.el.checksum.addEventListener('change', () => { if (this.el.lat.value && this.el.lon.value) this.handleEncode(); });
+    this.el.altitude.addEventListener('input', () => { if (this.mode === 'encode' && this.el.lat.value && this.el.lon.value) this.handleEncode(); });
+    this.el.altitudeStep.addEventListener('change', () => { if (this.mode === 'encode' && this.el.lat.value && this.el.lon.value) this.handleEncode(); });
+
+    this.el.tabSaved.addEventListener('click', () => this.setMode('saved'));
+
     this.el.phrase.addEventListener('input', () => this.debouncedDecode());
     this.el.phrase.addEventListener('paste', () => setTimeout(() => this.handleDecode(true), 50));
 
@@ -1031,6 +1041,7 @@ class UIController {
       encode: [this.el.tabEncode, this.el.paneEncode],
       decode: [this.el.tabDecode, this.el.paneDecode],
       route: [this.el.tabRoute, this.el.paneRoute],
+      saved: [this.el.tabSaved, this.el.paneSaved],
     };
     for (const key of Object.keys(panes)) {
       const [tab, pane] = panes[key];
@@ -1043,7 +1054,106 @@ class UIController {
     if (mode === 'route' && this._lastPhrase && !this.el.routeFrom.value && !this.el.routeTo.value) {
       this.el.routeTo.value = this._lastPhrase;
     }
+    if (mode === 'saved') this.renderSaved();
     this.clearError();
+  }
+
+  /* ---- Saved locations (localStorage) ---- */
+  loadSaved() {
+    try { return JSON.parse(localStorage.getItem(SAVED_KEY)) || []; } catch (_) { return []; }
+  }
+  persistSaved() {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(this.saved)); } catch (_) { /* private mode */ }
+  }
+  isSaved(phrase) { return (this.saved || []).some((s) => s.phrase === phrase); }
+
+  // Save click: if already saved, remove; otherwise reveal the inline label
+  // field (asks for an optional name in-app, no browser prompt).
+  onSaveClick(btn) {
+    const phrase = btn.dataset.phrase;
+    if (!phrase) return;
+    if (this.isSaved(phrase)) {
+      this.saved = this.saved.filter((s) => s.phrase !== phrase);
+      this.persistSaved();
+      this.updateSaveButton(btn);
+      this.toast('Removed from saved');
+      if (this.mode === 'saved') this.renderSaved();
+      return;
+    }
+    const form = btn.closest('.result-card')?.querySelector('.save-form');
+    if (!form) { this.addSaved(phrase, ''); this.updateSaveButton(btn); this.toast('Saved'); return; }
+    form.hidden = false;
+    const input = form.querySelector('.save-label');
+    input.value = '';
+    input.focus();
+  }
+
+  confirmSave(form) {
+    const card = form.closest('.result-card');
+    const btn = card.querySelector('.btn-save');
+    const phrase = btn.dataset.phrase;
+    const label = form.querySelector('.save-label').value.trim();
+    this.addSaved(phrase, label);
+    form.hidden = true;
+    this.updateSaveButton(btn);
+    this.toast(label ? `Saved as “${label}”` : 'Saved');
+    if (this.mode === 'saved') this.renderSaved();
+  }
+
+  addSaved(phrase, label) {
+    const existing = this.saved.find((s) => s.phrase === phrase);
+    if (existing) existing.label = label;
+    else this.saved.unshift({ phrase, label, ts: Date.now() });
+    this.persistSaved();
+  }
+
+  updateSaveButton(btn) {
+    const on = this.isSaved(btn.dataset.phrase);
+    btn.textContent = on ? 'Saved ★' : 'Save';
+    btn.classList.toggle('active', on);
+  }
+
+  renderSaved() {
+    if (!this.saved || !this.saved.length) {
+      this.el.savedList.innerHTML = '<p class="saved-empty">No saved locations yet. Tap “Save” on a result to keep it here (stored only on this device).</p>';
+      return;
+    }
+    this.el.savedList.innerHTML = this.saved.map((s) => `
+      <div class="saved-item">
+        <button type="button" class="s-open" data-phrase="${s.phrase}">
+          ${s.label ? `<span class="s-label">${this.esc(s.label)}</span>` : ''}
+          <code>${this.highlight(s.phrase)}</code>
+        </button>
+        <button type="button" class="s-rename" data-phrase="${s.phrase}" aria-label="Rename">✎</button>
+        <button type="button" class="saved-del" data-phrase="${s.phrase}" aria-label="Remove">×</button>
+      </div>`).join('');
+    this.el.savedList.querySelectorAll('.s-open').forEach((b) => b.addEventListener('click', () => this.openSaved(b.dataset.phrase)));
+    this.el.savedList.querySelectorAll('.s-rename').forEach((b) => b.addEventListener('click', () => this.renameSaved(b.dataset.phrase)));
+    this.el.savedList.querySelectorAll('.saved-del').forEach((b) => b.addEventListener('click', () => this.removeSaved(b.dataset.phrase)));
+  }
+
+  openSaved(phrase) {
+    this.setMode('decode');
+    this.el.phrase.value = phrase;
+    this.handleDecode(true);
+  }
+  renameSaved(phrase) {
+    const s = this.saved.find((x) => x.phrase === phrase);
+    if (!s) return;
+    const label = prompt('Label for this place:', s.label || '');
+    if (label === null) return;
+    s.label = label.trim();
+    this.persistSaved();
+    this.renderSaved();
+  }
+  removeSaved(phrase) {
+    this.saved = this.saved.filter((s) => s.phrase !== phrase);
+    this.persistSaved();
+    this.renderSaved();
+  }
+
+  esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   normalizePhrase(v) {
@@ -1250,10 +1360,10 @@ class UIController {
       const res = await this.map.downloadArea(this._areaBounds, (d, t) => {
         btn.textContent = `Saving ${Math.round((d / t) * 100)}%`;
       });
-      if (!res.total) { this.toast('Nothing to save for this area'); btn.textContent = orig; btn.disabled = false; return; }
-      btn.textContent = 'Saved ✓';
+      if (!res.total) { this.toast('Nothing to cache for this area'); btn.textContent = orig; btn.disabled = false; return; }
+      btn.textContent = 'Cached ✓';
       btn.classList.add('copied');
-      this.toast(`Saved ${res.total} tiles up to z${res.maxZoom} for offline`);
+      this.toast(`Cached ${res.total} tiles up to z${res.maxZoom} for offline`);
       setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); btn.disabled = false; }, 2500);
     } catch (_) {
       this.toast('Offline download failed');
@@ -1335,10 +1445,16 @@ class UIController {
         </div>
         <div class="result-actions">
           <button type="button" class="btn-copy" data-phrase="${primary}">Copy</button>
+          <button type="button" class="btn-ghost btn-save" data-phrase="${primary}">Save</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${primary}">Share</button>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
-          <button type="button" class="btn-ghost btn-offline">Save offline</button>
+          <button type="button" class="btn-ghost btn-offline">Cache area</button>
         </div>
+        <form class="save-form" hidden>
+          <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
+          <button type="submit" class="btn-copy save-confirm">Save</button>
+          <button type="button" class="btn-ghost save-cancel">Cancel</button>
+        </form>
       </div>
       <details class="result-extra">
         <summary>Other precisions</summary>
@@ -1361,10 +1477,16 @@ class UIController {
         ${checksum}
         <div class="result-actions">
           <button type="button" class="btn-copy" data-phrase="${phrase}">Copy</button>
+          <button type="button" class="btn-ghost btn-save" data-phrase="${phrase}">Save</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${phrase}">Share</button>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
-          <button type="button" class="btn-ghost btn-offline">Save offline</button>
+          <button type="button" class="btn-ghost btn-offline">Cache area</button>
         </div>
+        <form class="save-form" hidden>
+          <input type="text" class="save-label" placeholder="Label (optional)" autocomplete="off" maxlength="60">
+          <button type="submit" class="btn-copy save-confirm">Save</button>
+          <button type="button" class="btn-ghost save-cancel">Cancel</button>
+        </form>
       </div>
       ${this.coordsBlock(result.coordinates, result.geohash, result.altitude, null, result.bounds)}
     `;
@@ -1439,6 +1561,15 @@ class UIController {
     // (opt-in — the request only fires when the user expands the section).
     const details = this.el.results.querySelector('.coords-details');
     if (details) details.addEventListener('toggle', () => { if (details.open) this.loadAddress(details); });
+    this.el.results.querySelectorAll('.btn-save').forEach((btn) => {
+      this.updateSaveButton(btn);
+      btn.addEventListener('click', () => this.onSaveClick(btn));
+    });
+    const saveForm = this.el.results.querySelector('.save-form');
+    if (saveForm) {
+      saveForm.addEventListener('submit', (e) => { e.preventDefault(); this.confirmSave(saveForm); });
+      saveForm.querySelector('.save-cancel')?.addEventListener('click', () => { saveForm.hidden = true; });
+    }
     // Reflect directions state on the freshly-rendered button.
     this.updateDirectionsButton(this.watchId !== null);
   }
