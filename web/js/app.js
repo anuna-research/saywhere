@@ -931,7 +931,7 @@ class UIController {
     if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
     this.stopCompass();
     this.me = null;
-    this.el.locateFab.classList.remove('navigating');
+    this.el.locateFab.classList.remove('navigating', 'heading');
     this.map.clearRoute();
     this.clearWay();
     this.updateDirectionsButton(false);
@@ -963,11 +963,12 @@ class UIController {
       const a = el && el.querySelector('.way-arrow');
       if (a) a.style.transform = `rotate(${north.toFixed(0)}deg)`;
     }
-    // FAB arrow (Directions): relative to where the phone faces when we have a
-    // compass heading, else north-relative.
+    // FAB arrow points to the destination. With a live heading it's real-world
+    // (bearing − heading); without, it's north-relative (and the "N" marker is
+    // shown at the top so the reference is clear on the north-up map).
     if (this.watchId !== null && this.el.fabArrow) {
-      const base = this._heading != null ? this._bearing - this._heading : this._bearing;
-      const rot = ((base % 360) + 360) % 360;
+      const h = this._heading != null ? this._heading : 0;
+      const rot = (((this._bearing - h) % 360) + 360) % 360;
       this.el.fabArrow.style.transform = `rotate(${rot.toFixed(0)}deg)`;
     }
   }
@@ -983,6 +984,7 @@ class UIController {
         if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading; // iOS
         else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360; // standard
         if (h == null || isNaN(h)) return;
+        this.el.locateFab.classList.add('heading'); // we now have a real heading → show the arrow
         if (this._heading == null || Math.abs(h - this._heading) > 1) { this._heading = h; this.updateArrow(); }
       };
       window.addEventListener('deviceorientationabsolute', this._onOrient, true);
