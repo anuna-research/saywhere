@@ -401,25 +401,37 @@ class MapController {
     if (!this.map) { this.pending = { lat, lon, bounds, zoom }; return; }
     const L = window.L;
     this.clear();
-    this.marker = L.marker([lat, lon]).addTo(this.map);
-    if (bounds) {
-      const rect = [[bounds.south, bounds.west], [bounds.north, bounds.east]];
-      this.boundingBox = L.rectangle(rect, {
-        color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
-      }).addTo(this.map);
-      if (move) {
-        const opts = { padding: this.fitPadding(), maxZoom: 19 };
-        if (fly) this.map.flyToBounds(rect, { ...opts, duration: 1.0 });
-        else this.map.fitBounds(rect, opts);
+    const rect = bounds ? [[bounds.south, bounds.west], [bounds.north, bounds.east]] : null;
+
+    // Draw the marker + cell box. During a fly we wait for the camera to
+    // settle before dropping the marker — otherwise Leaflet translates the map
+    // pane while the marker only re-anchors at the ends, so it visibly "swims"
+    // across and appears to pass through the view.
+    const seq = (this._locSeq = (this._locSeq || 0) + 1);
+    let drawn = false;
+    const draw = () => {
+      if (drawn || seq !== this._locSeq || !this.map) return;
+      drawn = true;
+      this.marker = L.marker([lat, lon]).addTo(this.map);
+      if (rect) {
+        this.boundingBox = L.rectangle(rect, {
+          color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
+        }).addTo(this.map);
       }
-    } else if (move) {
-      if (zoom !== null) {
-        if (fly) this.map.flyTo([lat, lon], zoom, { duration: 1.0 });
-        else this.map.setView([lat, lon], zoom);
-      } else if (fly) {
-        this.map.flyTo([lat, lon], this.map.getZoom(), { duration: 0.8 });
-      } else {
-        this.map.panTo([lat, lon]);
+    };
+
+    if (move && fly) {
+      this.map.once('moveend', draw);
+      setTimeout(draw, 1200); // fallback if the view doesn't actually move
+      if (rect) this.map.flyToBounds(rect, { padding: this.fitPadding(), maxZoom: 19, duration: 1.0 });
+      else if (zoom !== null) this.map.flyTo([lat, lon], zoom, { duration: 1.0 });
+      else this.map.flyTo([lat, lon], this.map.getZoom(), { duration: 0.8 });
+    } else {
+      draw();
+      if (move) {
+        if (rect) this.map.fitBounds(rect, { padding: this.fitPadding(), maxZoom: 19 });
+        else if (zoom !== null) this.map.setView([lat, lon], zoom);
+        else this.map.panTo([lat, lon]);
       }
     }
   }
