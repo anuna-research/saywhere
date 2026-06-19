@@ -1115,6 +1115,14 @@ class UIController {
       const result = this.decoder.decode(phrase, altitude);
       this.renderDecode(result, phrase);
       this._areaBounds = result.bounds;
+      // Carry the decoded location into the Encode tab so changing precision
+      // there can re-encode (e.g. make the phrase less precise).
+      this.el.lat.value = result.coordinates.latitude.toFixed(6);
+      this.el.lon.value = result.coordinates.longitude.toFixed(6);
+      if (result.precisionLevel >= 1 && result.precisionLevel <= 6) {
+        this.el.precision.value = result.precisionLevel;
+        this.updatePrecisionLabel(result.precisionLevel);
+      }
       const newWords = phrase.split('.');
       const dur = fly ? this.flyDuration(newWords) : null;
       this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds, null, fly, true, dur);
