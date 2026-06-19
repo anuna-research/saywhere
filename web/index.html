@@ -185,16 +185,18 @@
       font-weight: 700;
       color: var(--accent);
     }
-    /* inline-block (NOT flex): iOS Safari shrinks an SVG that's a flex child. */
+    /* Draw the arrow as a CSS background (data-URI SVG): backgrounds fill the
+       box reliably on every browser, so it stays centred and rotates about its
+       own centre — unlike an inline SVG, which iOS shrinks into the corner. */
     .way-arrow {
       display: inline-block;
       flex: 0 0 auto;
-      width: 30px; height: 30px;
+      width: 28px; height: 28px;
       vertical-align: middle;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L23 12 L16 12 L16 23 L8 23 L8 12 L1 12 Z' fill='%232563eb'/%3E%3C/svg%3E") center / contain no-repeat;
       transform-origin: 50% 50%;
       transition: transform .3s ease;
     }
-    .way-arrow svg { width: 30px; height: 30px; display: block; }
     .peek-words.placeholder {
       font-family: var(--sans);
       font-size: .88rem;
