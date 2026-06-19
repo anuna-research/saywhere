@@ -10,6 +10,8 @@ A lightweight, static web application for encoding/decoding SayWhere phrases and
 - **URL Sharing**: Clean, memorable URLs for sharing locations (e.g., `/word1/word2/word3`)
 - **Geolocation Support**: "Use My Location" button for quick encoding
 - **Basic Wayfinding**: "Directions" shows live distance + compass bearing from your location to the shown place; the "Route" tab does the same between two SayWhere phrases (straight line, no GPS), with a line on the map
+- **Offline Maps**: "Save offline" caches every tile inside a phrase's area at full detail (up to z19) via the Cache Storage API, so it works without a connection; tiles you pan over are cached too, and the marker pin is an inline SVG (no CDN image). Gated on phrase granularity (3+ words / small areas only) and throttled to 2 download threads to respect [OSM's tile usage policy](https://operations.osmfoundation.org/policies/tiles/); "Clear offline maps" empties the cache
+- **Contextual Zoom**: smooth fly-to that speeds up when the new place shares more leading words with the last one (i.e. is nearer)
 - **Optional Altitude**: Support for vertical positioning (floors, elevation)
 - **Privacy-Preserving**: 100% client-side processing, no data transmission
 - **Mobile Responsive**: Works on all devices with touch-friendly controls

@@ -340,6 +340,63 @@ function fmtDistance(m) {
   return `${Math.round(m / 1000)} km`;
 }
 
+/* ---- Offline tiles ---- */
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const TILE_CACHE = 'saywhere-tiles-v1';
+const OFFLINE_OK = typeof caches !== 'undefined';
+// Offline download is gated on phrase granularity: 3 words ≈ 610 m is the
+// largest area sensible to cache at full detail; coarser phrases are refused.
+const MIN_OFFLINE_WORDS = 3;
+const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+
+// Slippy-map tile coordinates (Web Mercator).
+const lonToTileX = (lon, z) => Math.floor(((lon + 180) / 360) * (1 << z));
+const latToTileY = (lat, z) => {
+  const r = (lat * Math.PI) / 180;
+  return Math.floor(((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * (1 << z));
+};
+
+// A Leaflet tile layer that serves tiles from the Cache Storage API when
+// present (so saved areas work offline) and runtime-caches whatever it fetches.
+function createTileLayer(L) {
+  const base = { attribution: TILE_ATTR, maxZoom: 19, crossOrigin: true };
+  if (!OFFLINE_OK) return L.tileLayer(TILE_URL, base);
+
+  let cacheP = null;
+  const openCache = () => (cacheP || (cacheP = caches.open(TILE_CACHE)));
+
+  const Cached = L.TileLayer.extend({
+    createTile(coords, done) {
+      const img = document.createElement('img');
+      img.alt = '';
+      const url = this.getTileUrl(coords);
+      (async () => {
+        try {
+          const cache = await openCache();
+          let resp = await cache.match(url);
+          if (!resp) {
+            resp = await fetch(url, { mode: 'cors' });
+            if (resp && resp.ok) cache.put(url, resp.clone()).catch(() => {});
+          }
+          if (resp && resp.ok) {
+            const obj = URL.createObjectURL(await resp.blob());
+            img.onload = () => { URL.revokeObjectURL(obj); done(null, img); };
+            img.onerror = () => { URL.revokeObjectURL(obj); done(new Error('tile'), img); };
+            img.src = obj;
+            return;
+          }
+        } catch (_) { /* fall through to a direct network load */ }
+        img.onload = () => done(null, img);
+        img.onerror = () => done(new Error('tile'), img);
+        img.src = url;
+      })();
+      return img;
+    },
+  });
+  return new Cached(TILE_URL, base);
+}
+
 let leafletPromise = null;
 function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
@@ -382,10 +439,18 @@ class MapController {
       .setView([20, 0], 2);
     L.control.zoom({ position: 'topright' }).addTo(this.map);
     L.control.attribution({ position: 'bottomright', prefix: false }).addTo(this.map);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-    }).addTo(this.map);
+    createTileLayer(L).addTo(this.map);
+
+    // Inline SVG marker so the pin needs no CDN image — works offline.
+    this.pin = L.divIcon({
+      className: 'sw-pin',
+      html: '<svg width="28" height="40" viewBox="0 0 28 40" xmlns="http://www.w3.org/2000/svg">'
+        + '<path d="M14 39C13 38 1 24 1 14 1 6.8 6.8 1 14 1s13 5.8 13 13c0 10-12 24-13 25z" fill="#2563eb" stroke="#fff" stroke-width="2"/>'
+        + '<circle cx="14" cy="14" r="5.5" fill="#fff"/></svg>',
+      iconSize: [28, 40],
+      iconAnchor: [14, 40],
+    });
+
     this.map.on('click', (e) => { if (this.clickCallback) this.clickCallback(e.latlng.lat, e.latlng.lng); });
 
     document.body.classList.add('map-ready');
@@ -397,7 +462,7 @@ class MapController {
 
   // fly: animate the camera (smooth contextual zoom) instead of snapping.
   // move: false draws the marker/box without changing the view (caller frames it).
-  setLocation(lat, lon, bounds = null, zoom = null, fly = false, move = true) {
+  setLocation(lat, lon, bounds = null, zoom = null, fly = false, move = true, duration = null) {
     if (!this.map) { this.pending = { lat, lon, bounds, zoom }; return; }
     const L = window.L;
     this.clear();
@@ -412,7 +477,7 @@ class MapController {
     const draw = () => {
       if (drawn || seq !== this._locSeq || !this.map) return;
       drawn = true;
-      this.marker = L.marker([lat, lon]).addTo(this.map);
+      this.marker = L.marker([lat, lon], this.pin ? { icon: this.pin } : undefined).addTo(this.map);
       if (rect) {
         this.boundingBox = L.rectangle(rect, {
           color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: 0.12,
@@ -421,11 +486,12 @@ class MapController {
     };
 
     if (move && fly) {
+      const d = duration || 1.0;
       this.map.once('moveend', draw);
-      setTimeout(draw, 1200); // fallback if the view doesn't actually move
-      if (rect) this.map.flyToBounds(rect, { padding: this.fitPadding(), maxZoom: 19, duration: 1.0 });
-      else if (zoom !== null) this.map.flyTo([lat, lon], zoom, { duration: 1.0 });
-      else this.map.flyTo([lat, lon], this.map.getZoom(), { duration: 0.8 });
+      setTimeout(draw, Math.round(d * 1000) + 250); // fallback if the view doesn't actually move
+      if (rect) this.map.flyToBounds(rect, { padding: this.fitPadding(), maxZoom: 19, duration: d });
+      else if (zoom !== null) this.map.flyTo([lat, lon], zoom, { duration: d });
+      else this.map.flyTo([lat, lon], this.map.getZoom(), { duration: duration || 0.8 });
     } else {
       draw();
       if (move) {
@@ -480,6 +546,76 @@ class MapController {
   }
 
   invalidate() { if (this.map) this.map.invalidateSize(); }
+  getZoom() { return this.map ? this.map.getZoom() : 12; }
+
+  // Enumerate every tile covering `bounds`, from a zoom where the whole area is
+  // visible up to OSM's max detail (z19). Returns { tiles, minZoom, maxZoom }.
+  tilesForArea(bounds) {
+    const MAX_Z = 19;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const range = (z) => {
+      const n = 1 << z;
+      let x0 = clamp(lonToTileX(bounds.west, z), 0, n - 1);
+      let x1 = clamp(lonToTileX(bounds.east, z), 0, n - 1);
+      let y0 = clamp(latToTileY(bounds.north, z), 0, n - 1);
+      let y1 = clamp(latToTileY(bounds.south, z), 0, n - 1);
+      if (x1 < x0) [x0, x1] = [x1, x0];
+      if (y1 < y0) [y0, y1] = [y1, y0];
+      return [x0, x1, y0, y1];
+    };
+    // Lowest zoom where the area roughly fits one tile (so you can see it whole),
+    // but always include down to z15 so zooming out offline isn't blank.
+    let fitZ = 3;
+    for (let z = MAX_Z; z >= 3; z--) {
+      const [x0, x1, y0, y1] = range(z);
+      if (x1 - x0 <= 1 && y1 - y0 <= 1) { fitZ = z; break; }
+    }
+    const minZ = clamp(Math.min(fitZ, 15), 3, MAX_Z);
+    const tiles = [];
+    for (let z = minZ; z <= MAX_Z; z++) {
+      const [x0, x1, y0, y1] = range(z);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([z, x, y]);
+    }
+    return { tiles, minZoom: minZ, maxZoom: MAX_Z };
+  }
+
+  // Download all tiles for `bounds` (full detail, up to z19) into Cache Storage
+  // so the area works offline. Refuses areas too large to fetch responsibly
+  // (OSM tile-usage policy). onProgress(done, total) is optional.
+  async downloadArea(bounds, onProgress) {
+    if (!OFFLINE_OK) throw new Error('Offline caching is not supported here.');
+    const CAP = 1200; // ~neighbourhood at full zoom; bigger areas are refused
+    const { tiles, minZoom, maxZoom } = this.tilesForArea(bounds);
+    if (tiles.length > CAP) return { tooMany: true, total: tiles.length, cap: CAP };
+    const total = tiles.length;
+    if (!total) return { total: 0 };
+
+    const cache = await caches.open(TILE_CACHE);
+    const queue = tiles.slice();
+    let done = 0;
+    // OSM tile policy: at most ~2 download threads, no hammering. Throttle each
+    // worker so we stay gentle on the public tile servers.
+    const THREADS = 2;
+    const DELAY_MS = 150;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const worker = async () => {
+      while (queue.length) {
+        const [z, x, y] = queue.pop();
+        const url = tileUrl(z, x, y);
+        try {
+          if (!(await cache.match(url))) {
+            const r = await fetch(url, { mode: 'cors' });
+            if (r && r.ok) await cache.put(url, r);
+            await sleep(DELAY_MS); // only throttle when we actually hit the network
+          }
+        } catch (_) { /* skip a failed tile */ }
+        done++;
+        if (onProgress) onProgress(done, total);
+      }
+    };
+    await Promise.all(Array.from({ length: THREADS }, worker));
+    return { total, minZoom, maxZoom };
+  }
 }
 
 /* ============================================================
@@ -670,6 +806,9 @@ class UIController {
       if (this._lastPhrase) this.copy(this._lastPhrase, this.el.peekCopy);
     });
 
+    const clearOfflineLink = document.getElementById('clear-offline');
+    if (clearOfflineLink) clearOfflineLink.addEventListener('click', (e) => { e.preventDefault(); this.clearOffline(); });
+
     this.map.onMapClick((lat, lon) => {
       this.setMode('encode');
       this.el.lat.value = lat.toFixed(6);
@@ -793,6 +932,18 @@ class UIController {
     if (this.sheet) this.sheet.reflow();
   }
 
+  // Fly faster when the new place is near the last one: the more leading words
+  // two phrases share, the closer they are (shared geohash prefix).
+  flyDuration(newWords) {
+    const strip = (w) => (w.length && isChecksumWord(w[w.length - 1]) ? w.slice(0, -1) : w);
+    const a = strip(this._lastWords || []);
+    const b = strip(newWords || []);
+    if (!a.length) return 1.0; // no previous location → default
+    let k = 0;
+    while (k < a.length && k < b.length && a[k] === b[k]) k++;
+    return Math.max(0.4, Math.min(1.6, 1.6 - k * 0.25)); // 0 shared → 1.6s, 4 → 0.6s, 6 → 0.4s
+  }
+
   bind() {
     this.el.tabEncode.addEventListener('click', () => this.setMode('encode'));
     this.el.tabDecode.addEventListener('click', () => this.setMode('decode'));
@@ -872,7 +1023,12 @@ class UIController {
       this.renderEncode(result, precision);
 
       const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
-      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly);
+      this._areaBounds = decoded.bounds;
+      this._areaPrecision = precision;
+      const newWords = result.phrases[precision - 1].split('.');
+      const dur = fly ? this.flyDuration(newWords) : null;
+      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly, true, dur);
+      this._lastWords = newWords;
       this.setTarget(decoded.coordinates.latitude, decoded.coordinates.longitude);
 
       const target = includeChecksum && result.phrasesWithChecksum
@@ -893,7 +1049,12 @@ class UIController {
       const altitude = this.getAltitude();
       const result = this.decoder.decode(phrase, altitude);
       this.renderDecode(result, phrase);
-      this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds, null, fly);
+      this._areaBounds = result.bounds;
+      this._areaPrecision = result.precisionLevel;
+      const newWords = phrase.split('.');
+      const dur = fly ? this.flyDuration(newWords) : null;
+      this.map.setLocation(result.coordinates.latitude, result.coordinates.longitude, result.bounds, null, fly, true, dur);
+      this._lastWords = newWords;
       this.setTarget(result.coordinates.latitude, result.coordinates.longitude);
       this.router.navigateToPhrase(phrase, altitude, true);
     } catch (e) {
@@ -962,10 +1123,48 @@ class UIController {
     this.el.results.innerHTML = '';
     this.stopDirections();
     this.target = null;
+    this._lastWords = null;
+    this._areaBounds = null;
+    this._areaPrecision = null;
     this.resetPeek();
     this.clearError();
     this.map.clear();
     this.router.navigateToHome(true);
+  }
+
+  // Save the current place's surrounding tiles for offline use.
+  async downloadOffline(btn) {
+    if (!OFFLINE_OK) { this.toast('Offline maps aren’t supported here'); return; }
+    if (!this._areaBounds) return;
+    // Gate on phrase granularity — only small areas are reasonable (and policy-
+    // friendly) to prefetch at full detail.
+    if (this._areaPrecision != null && this._areaPrecision < MIN_OFFLINE_WORDS) {
+      this.toast(`Use a ${MIN_OFFLINE_WORDS}+ word phrase (smaller area) to save offline`);
+      return;
+    }
+    const orig = btn.textContent;
+    btn.disabled = true;
+    try {
+      const res = await this.map.downloadArea(this._areaBounds, (d, t) => {
+        btn.textContent = `Saving ${Math.round((d / t) * 100)}%`;
+      });
+      if (res.tooMany) { this.toast(`Area too large (${res.total} tiles) — try a more precise phrase`); btn.textContent = orig; btn.disabled = false; return; }
+      if (!res.total) { this.toast('Nothing to save for this area'); btn.textContent = orig; btn.disabled = false; return; }
+      btn.textContent = 'Saved ✓';
+      btn.classList.add('copied');
+      this.toast(`Saved ${res.total} tiles up to z${res.maxZoom} for offline`);
+      setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); btn.disabled = false; }, 2500);
+    } catch (_) {
+      this.toast('Offline download failed');
+      btn.textContent = orig;
+      btn.disabled = false;
+    }
+  }
+
+  async clearOffline() {
+    if (!OFFLINE_OK) return;
+    try { await caches.delete(TILE_CACHE); this.toast('Offline maps cleared'); }
+    catch (_) { this.toast('Could not clear offline maps'); }
   }
 
   handleUseLocation() {
@@ -1037,6 +1236,7 @@ class UIController {
           <button type="button" class="btn-copy" data-phrase="${primary}">Copy</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${primary}">Share</button>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
+          <button type="button" class="btn-ghost btn-offline">Save offline</button>
         </div>
       </div>
       <details class="result-extra">
@@ -1062,6 +1262,7 @@ class UIController {
           <button type="button" class="btn-copy" data-phrase="${phrase}">Copy</button>
           <button type="button" class="btn-ghost btn-share" data-phrase="${phrase}">Share</button>
           <button type="button" class="btn-ghost btn-directions">Directions</button>
+          <button type="button" class="btn-ghost btn-offline">Save offline</button>
         </div>
       </div>
       ${this.coordsBlock(result.coordinates, result.geohash, result.altitude, null, result.bounds)}
@@ -1128,6 +1329,9 @@ class UIController {
     });
     this.el.results.querySelectorAll('.btn-directions').forEach((btn) => {
       btn.addEventListener('click', () => this.toggleDirections());
+    });
+    this.el.results.querySelectorAll('.btn-offline').forEach((btn) => {
+      btn.addEventListener('click', () => this.downloadOffline(btn));
     });
     // Reflect directions state on the freshly-rendered button.
     this.updateDirectionsButton(this.watchId !== null);

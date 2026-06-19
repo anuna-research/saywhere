@@ -85,6 +85,10 @@
     .leaflet-control-zoom { display: none; }
     @media (min-width: 768px) { .leaflet-control-zoom { display: block; } }
 
+    /* Inline SVG pin (no CDN image → works offline) */
+    .sw-pin { background: none; border: none; }
+    .sw-pin svg { filter: drop-shadow(0 2px 3px rgba(15, 23, 42, .35)); }
+
     /* ---------- Locate FAB ---------- */
     #locate-fab {
       position: fixed;
@@ -373,7 +377,7 @@
     }
     .phrase-primary .dot { color: var(--accent); padding: 0 1px; }
     .phrase-primary .csum { color: var(--text-2); }
-    .result-actions { display: flex; gap: 8px; margin-top: 13px; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
     .btn-copy, .btn-ghost {
       font: inherit; font-size: .85rem; font-weight: 600;
       padding: 9px 16px; border-radius: 10px; cursor: pointer;
@@ -568,7 +572,8 @@
         <a href="https://codeberg.org/anuna/saywhere">Source</a> ·
         <a href="https://codeberg.org/anuna/saywhere/src/branch/main/specs/ietf">Spec</a> ·
         GPL-3.0<br>
-        Made by <a href="https://anuna.io" target="_blank" rel="noopener">Anuna Research</a>
+        Made by <a href="https://anuna.io" target="_blank" rel="noopener">Anuna Research</a> ·
+        <a href="#" id="clear-offline">Clear offline maps</a>
       </div>
     </div>
   </section>
