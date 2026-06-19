@@ -107,20 +107,7 @@
     }
     #locate-fab:active { transform: scale(.92); }
     #locate-fab svg { width: 24px; height: 24px; }
-    #locate-fab.loading .fab-locate { animation: spin .8s linear infinite; }
-    /* Mini-compass while navigating: arrow → destination, "N" → north.
-       With a live compass it's real-world; without, N stays up (north-up map). */
-    #locate-fab .fab-arrow { display: none; width: 26px; height: 26px; transform-origin: 50% 50%; transition: transform .2s ease; }
-    #locate-fab .fab-n {
-      display: none; position: absolute; top: 3px; left: 0; right: 0;
-      text-align: center; font: 700 8px/1 var(--sans); letter-spacing: .02em; opacity: .85;
-    }
-    #locate-fab.navigating { background: var(--accent); color: #fff; }
-    #locate-fab.navigating .fab-locate { display: none; }
-    #locate-fab.navigating .fab-arrow { display: block; }
-    #locate-fab.navigating .fab-n { display: block; }
-    /* Live compass → the arrow is real-world; the static "N" would be wrong, hide it. */
-    #locate-fab.heading .fab-n { display: none; }
+    #locate-fab.loading svg { animation: spin .8s linear infinite; }
     @media (min-width: 768px) {
       #locate-fab { bottom: 24px; right: 24px; }
     }
@@ -198,7 +185,7 @@
     }
     .way-arrow {
       display: inline-block;
-      font-size: 1.1rem;
+      font-size: 1.7rem;
       line-height: 1;
       transform-origin: 50% 50%;
       transition: transform .3s ease;
@@ -532,16 +519,12 @@
   <div id="map" role="application" aria-label="Interactive map"></div>
   <div id="map-skeleton" aria-hidden="true"><div class="spinner"></div></div>
 
-  <!-- Locate FAB (shows a heading arrow while Directions is active) -->
+  <!-- Locate FAB -->
   <button id="locate-fab" type="button" aria-label="Use my location" title="Use my location">
-    <svg class="fab-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="3"></circle>
       <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
     </svg>
-    <svg class="fab-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2 L20 21 L12 16.5 L4 21 Z"></path>
-    </svg>
-    <span class="fab-n" aria-hidden="true">N</span>
   </button>
 
   <!-- Sheet / Panel -->
