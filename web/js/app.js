@@ -757,6 +757,7 @@ class BottomSheet {
   reflow() { if (this.isMobile()) this.apply(this.state, true); }
 
   expand() { if (this.isMobile() && this.state === 'peek') this.apply('half'); }
+  collapse() { if (this.isMobile()) this.apply('peek'); }
   toggle() { if (this.isMobile()) this.apply(this.state === 'peek' ? 'half' : 'peek'); }
   nextState() { return ({ peek: 'half', half: 'full', full: 'peek' })[this.state] || 'half'; }
 
@@ -903,6 +904,7 @@ class UIController {
     if (!navigator.geolocation) { this.showError('Geolocation is not supported by your browser.'); return; }
     this._dirFirst = true;
     this.updateDirectionsButton(true);
+    if (this.sheet) this.sheet.collapse(); // minimise the sheet so the map shows
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -1615,7 +1617,7 @@ class UIController {
         <div class="result-meta">Route · as the crow flies</div>
         <div class="route-readout">
           <span class="route-dist">${fmtDistance(dist)}</span>
-          <span class="route-bear"><span class="way-arrow" style="transform:rotate(${bearing.toFixed(0)}deg)">↑</span> ${compass16(bearing)} · ${Math.round(bearing)}°</span>
+          <span class="route-bear"><span class="way-arrow" aria-hidden="true" style="transform:rotate(${bearing.toFixed(0)}deg)"></span> ${compass16(bearing)} · ${Math.round(bearing)}°</span>
         </div>
         <dl class="coords">
           <dt>From</dt><dd>${this.routeEndpointHtml(from)}</dd>
