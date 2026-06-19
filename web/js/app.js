@@ -933,7 +933,8 @@ class UIController {
   }
 
   // Fly faster when the new place is near the last one: the more leading words
-  // two phrases share, the closer they are (shared geohash prefix).
+  // two phrases share, the closer they are (shared geohash prefix). Steep curve
+  // so a 3-word match (same ~600 m neighbourhood) is clearly quicker.
   flyDuration(newWords) {
     const strip = (w) => (w.length && isChecksumWord(w[w.length - 1]) ? w.slice(0, -1) : w);
     const a = strip(this._lastWords || []);
@@ -941,7 +942,7 @@ class UIController {
     if (!a.length) return 1.0; // no previous location → default
     let k = 0;
     while (k < a.length && k < b.length && a[k] === b[k]) k++;
-    return Math.max(0.4, Math.min(1.6, 1.6 - k * 0.25)); // 0 shared → 1.6s, 4 → 0.6s, 6 → 0.4s
+    return Math.max(0.35, Math.min(1.5, 1.5 - k * 0.3)); // 0→1.5s, 2→0.9s, 3→0.6s, 4→0.35s
   }
 
   bind() {
