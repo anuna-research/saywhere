@@ -548,6 +548,14 @@ class MapController {
   invalidate() { if (this.map) this.map.invalidateSize(); }
   getZoom() { return this.map ? this.map.getZoom() : 12; }
 
+  // Current view as a Nominatim viewbox string (left,top,right,bottom) to bias
+  // search results toward what the user is looking at.
+  getViewbox() {
+    if (!this.map) return null;
+    const b = this.map.getBounds();
+    return [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map((v) => v.toFixed(5)).join(',');
+  }
+
   // Enumerate tiles covering `bounds` from a whole-area-visible zoom up to the
   // deepest zoom that fits within a fixed tile budget. So small areas reach full
   // street detail (z18) while large areas (e.g. a 2-word phrase) are saved as a
@@ -1045,7 +1053,11 @@ class UIController {
     btn.disabled = true; btn.textContent = 'Searching…';
     try {
       this.clearError();
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`;
+      const lang = navigator.language || 'en';
+      const vb = this.map.getViewbox();
+      let url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1`
+        + `&accept-language=${encodeURIComponent(lang)}&q=${encodeURIComponent(q)}`;
+      if (vb) url += `&viewbox=${vb}&bounded=0`; // bias toward the current view
       const resp = await fetch(url, { headers: { Accept: 'application/json' } });
       if (!resp.ok) throw new Error(`search failed (${resp.status})`);
       const data = await resp.json();
@@ -1078,9 +1090,11 @@ class UIController {
       this._areaBounds = decoded.bounds;
       const newWords = result.phrases[precision - 1].split('.');
       const dur = fly ? this.flyDuration(newWords) : null;
-      this.map.setLocation(decoded.coordinates.latitude, decoded.coordinates.longitude, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly, true, dur);
+      // Pin the exact input point (the real address/click), but frame the cell
+      // box for the phrase — so the marker isn't offset to the cell centre.
+      this.map.setLocation(lat, lon, decoded.bounds, ZOOM_FOR_PRECISION[precision], fly, true, dur);
       this._lastWords = newWords;
-      this.setTarget(decoded.coordinates.latitude, decoded.coordinates.longitude);
+      this.setTarget(lat, lon);
 
       const target = includeChecksum && result.phrasesWithChecksum
         ? result.phrasesWithChecksum[precision - 1]
