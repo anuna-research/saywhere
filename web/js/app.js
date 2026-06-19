@@ -1609,7 +1609,7 @@ class UIController {
           ${altitude ? `<dt>Altitude</dt><dd>${altitude} m</dd>` : ''}
           <dt>Geohash</dt><dd><code>${geohash}</code></dd>
           ${checksumWord ? `<dt>Checksum</dt><dd><code>${checksumWord}</code> (CRC-8)</dd>` : ''}
-          <dt>Address</dt><dd class="result-address" data-state="idle">—</dd>
+          <dt>Address</dt><dd class="result-address"><button type="button" class="link-btn addr-show">Show nearest address</button></dd>
         </dl>
         <div class="coords-actions">
           <a class="btn-ghost" href="https://www.openstreetmap.org/?mlat=${coords.latitude}&mlon=${coords.longitude}#map=18/${coords.latitude}/${coords.longitude}" target="_blank" rel="noopener">Open in OSM</a>
@@ -1638,10 +1638,9 @@ class UIController {
     this.el.results.querySelectorAll('.btn-offline').forEach((btn) => {
       btn.addEventListener('click', () => this.downloadOffline(btn));
     });
-    // Reverse-geocode the nearest address when "Coordinates & details" opens
-    // (opt-in — the request only fires when the user expands the section).
-    const details = this.el.results.querySelector('.coords-details');
-    if (details) details.addEventListener('toggle', () => { if (details.open) this.loadAddress(details); });
+    // Reverse-geocode the nearest address only on an explicit button press.
+    const addrBtn = this.el.results.querySelector('.addr-show');
+    if (addrBtn) addrBtn.addEventListener('click', () => this.loadAddress(addrBtn.closest('.result-address')));
     this.el.results.querySelectorAll('.btn-save').forEach((btn) => {
       this.updateSaveButton(btn);
       btn.addEventListener('click', () => this.onSaveClick(btn));
@@ -1669,9 +1668,8 @@ class UIController {
     return name;
   }
 
-  // Fill the Address row inside the details with the nearest street address.
-  async loadAddress(details) {
-    const dd = details.querySelector('.result-address');
+  // Fill the Address row with the nearest street address — explicit, on demand.
+  async loadAddress(dd) {
     if (!dd || dd.dataset.state === 'done' || dd.dataset.state === 'loading' || !this.target) return;
     dd.dataset.state = 'loading';
     dd.textContent = 'Looking up…';
@@ -1680,8 +1678,11 @@ class UIController {
       dd.textContent = name || 'No address found nearby';
       dd.dataset.state = 'done';
     } catch (_) {
-      dd.textContent = 'Address lookup failed';
-      dd.dataset.state = 'idle';
+      // Restore the trigger so the user can retry.
+      dd.dataset.state = '';
+      dd.innerHTML = '<button type="button" class="link-btn addr-show">Show nearest address</button>';
+      dd.querySelector('.addr-show').addEventListener('click', () => this.loadAddress(dd));
+      this.toast('Address lookup failed');
     }
   }
 
