@@ -1106,11 +1106,13 @@ class UIController {
   }
 
   async share(phrase) {
+    // The phrase is already encoded in the URL path — don't also pass it as
+    // `text`, or share targets concatenate the two into a malformed link.
     const url = `${window.location.origin}/${phrase.split('.').join('/')}`;
     if (navigator.share) {
-      try { await navigator.share({ title: 'SayWhere location', text: phrase, url }); return; } catch (_) { /* cancelled */ }
+      try { await navigator.share({ title: 'SayWhere location', url }); return; } catch (_) { /* cancelled / unsupported */ }
     }
-    this.copy(url);
+    this.copy(url); // no button → shows a "Copied" toast
   }
 
   async copy(text, btn) {
@@ -1121,12 +1123,35 @@ class UIController {
       ta.value = text; document.body.appendChild(ta); ta.select();
       document.execCommand('copy'); document.body.removeChild(ta);
     }
-    if (btn) {
+    if (!btn) { this.toast('Copied'); return; }
+    if (btn.children.length === 0) {
+      // Plain text button: swap the label briefly.
       const old = btn.textContent;
       btn.textContent = 'Copied!';
       btn.classList.add('copied');
       setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1500);
+    } else {
+      // Rich button (icon / structured content): never touch its contents —
+      // flash a class and show a toast instead.
+      btn.classList.add('copied');
+      setTimeout(() => btn.classList.remove('copied'), 1200);
+      this.toast('Copied');
     }
+  }
+
+  toast(message) {
+    let el = this._toastEl;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'toast';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+      this._toastEl = el;
+    }
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
   }
 
   /* ---- Helpers ---- */
