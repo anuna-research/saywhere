@@ -1,0 +1,427 @@
+;;; fix-plan-02.spl --- Coordination plan for draft-saywhere-geocoding-02
+;;; Addresses the critical review of draft-01 against the Guile reference impl.
+;;; NOTE: SPL treats ';' as a comment even inside strings, so prose below avoids it.
+
+(meta plan
+  (id "saywhere-geocoding-02")
+  (title "Address review findings in draft-saywhere-geocoding-02")
+  (status "active")
+  (description "Fix correctness bugs, interop gaps, and editorial issues found
+                reviewing draft-01 against the reference implementation in
+                saywhere/checksum.scm core.scm geohash.scm wordlist.scm."))
+
+;;; ---------------------------------------------------------------------------
+;;; Agent
+;;; ---------------------------------------------------------------------------
+(given agent-hugo-available)
+
+;;; ---------------------------------------------------------------------------
+;;; Tasks -- BLOCKERS (un-implementable as written)
+;;; ---------------------------------------------------------------------------
+(given task-crc-vectors)
+(meta task-crc-vectors
+  (priority "blocker")
+  (description "Regenerate every CRC-8 example and test vector from the reference.
+                NYC bytes are 5 not 3 (0x65 0xC5 0xB9 0xAF 0x80), CRC 0x1E to toad.
+                London kit=983 puzzle=1399, bytes 0x7A 0xF5 0xDC, CRC 0x84 to cyan.
+                Corruption grape.color.hip to cyan (not crow). grape.hip to owl.")
+  (acceptance "All bytes, raw-CRC, index and word values match guile output."))
+
+(given task-field-card)
+(meta task-field-card
+  (priority "blocker")
+  (description "Field card uses a third inconsistent algorithm. Align it to
+                compute-terminal-checksum-simple -- sum letter-values a=1..z=26 of
+                all letters in all location words, mod 32. CRC-8 is canonical and
+                validators accept either method per validate-terminal-checksum.")
+  (acceptance "Card example grape.column.hip gives 158 mod 32 = 30 = toad."))
+
+(given task-abnf)
+(meta task-abnf
+  (priority "blocker")
+  (description "ABNF fixes 4 words, word 3*15, altitude 1*4DIGIT (10000 needs 5).
+                Rewrite for 1-6 location words plus optional terminal checksum,
+                word 3*8 lowercase, altitude signed 1*5DIGIT, BCP-47 language.")
+  (acceptance "Grammar admits 1-6 words, optional checksum, zh-hans, altitude 10000."))
+
+(given task-length-bounds)
+(meta task-length-bounds
+  (priority "blocker")
+  (description "1-6 ceiling contradicts precision rows 7-8 and extensibility text.
+                Reference enforces 1-6 in encode and decode. Make 1-6 normative and
+                mark rows 7-8 as non-normative future extension.")
+  (acceptance "Every length statement agrees on 1-6 normative, 7-8 future."))
+
+(given task-checksum-detect-order)
+(meta task-checksum-detect-order
+  (priority "blocker")
+  (description "Decoder applies the 1-6 check BEFORE stripping the checksum, so a
+                validated 6-word phrase (7 tokens) is rejected. Reorder to detect
+                and strip the checksum first, then apply 1-6 to location words.")
+  (acceptance "Validated max-precision-6 phrase decodes, pipeline order corrected."))
+
+(given task-checksum-i18n)
+(meta task-checksum-i18n
+  (priority "blocker")
+  (description "URN examples use localized checksums (es rojo, fr rouge) but only
+                English CHECKSUM_32 exists and the reference has one set. Make the
+                checksum vocabulary language-independent, require disjointness per
+                BIP-39 language, note English verified at 0 collisions, fix examples.")
+  (acceptance "Checksum set defined once, i18n examples consistent, disjointness stated."))
+
+;;; ---------------------------------------------------------------------------
+;;; Tasks -- HIGH (interop and rigor)
+;;; ---------------------------------------------------------------------------
+(given task-geohash-determinism)
+(meta task-geohash-determinism
+  (priority "high")
+  (description "Pin the geohash tie-break (strict greater-than vs midpoint,
+                on-midpoint to lower half) and add boundary vectors for poles and
+                antimeridian generated from the reference impl.")
+  (acceptance "Normative tie-break rule plus boundary vectors added."))
+
+(given task-bip39-pin)
+(meta task-bip39-pin
+  (priority "high")
+  (description "Pin BIP-39 to a verifiable hash. Source URL points at moving
+                master. English english.txt SHA-256 is 2f5eed..dbda.")
+  (acceptance "Canonical hash published and referenced by MUST-verify wording."))
+
+(given task-normative-refs)
+(meta task-normative-refs
+  (priority "high")
+  (description "BIP-39 and Geohash are REQUIRED to implement but listed informative.
+                Move both to normative references.")
+  (acceptance "BIP39 and GEOHASH appear under normative."))
+
+;;; ---------------------------------------------------------------------------
+;;; Tasks -- MEDIUM (framing, structure, editorial)
+;;; ---------------------------------------------------------------------------
+(given task-crc-branding)
+(meta task-crc-branding
+  (priority "medium")
+  (description "Clarify the checksum is CRC-8 reduced mod 32 (5 effective bits),
+                not full 8-bit strength.")
+  (acceptance "Text states 5 effective bits and 1-in-32 false negative."))
+
+(given task-ipr-trim)
+(meta task-ipr-trim
+  (priority "medium")
+  (description "The ~170-line What3Words FTO argument is disproportionate and
+                legally risky for an RFC. Condense to a short disclosure plus
+                prior-art note, move detail to a compact appendix.")
+  (acceptance "IPR section materially shorter, advocacy removed."))
+
+(given task-sec-headers)
+(meta task-sec-headers
+  (priority "medium")
+  (description "Add subsection headers to Security Considerations for privacy,
+                checksum-not-security, wordlist integrity, resource exhaustion.")
+  (acceptance "Each security topic has its own heading."))
+
+(given task-xrefs)
+(meta task-xrefs
+  (priority "medium")
+  (description "Replace literal Section 7/9/10 cross-refs with anchor refs.")
+  (acceptance "No literal section numbers, anchors used."))
+
+(given task-altitude-status)
+(meta task-altitude-status
+  (priority "medium")
+  (description "Remove (planned) from the altitude input param, frame altitude as
+                a URN suffix field that is not word-encoded, note reference status.")
+  (acceptance "Altitude maturity stated honestly."))
+
+(given task-parity-framing)
+(meta task-parity-framing
+  (priority "medium")
+  (description "Clarify per-word parity catches about 50 percent of wrong-word
+                substitutions (only ~1024 of 2048 are valid-parity). Terminal
+                checksum is the real defense for substitution omission transposition.")
+  (acceptance "Realistic error model stated."))
+
+;;; ---------------------------------------------------------------------------
+;;; Tasks -- LOW
+;;; ---------------------------------------------------------------------------
+(given task-typos)
+(meta task-typos
+  (priority "low")
+  (description "Fix unaceptable to unacceptable, tp validate to to validate,
+                is MUST be to MUST be, and the demo path/dots note.")
+  (acceptance "Listed typos corrected."))
+
+;;; ---------------------------------------------------------------------------
+;;; Readiness rules -- all tasks are ready for the single editor pass
+;;; ---------------------------------------------------------------------------
+(normally r-ready-crc-vectors           (and task-crc-vectors agent-hugo-available)           ready-crc-vectors)
+(normally r-ready-field-card            (and task-field-card agent-hugo-available)            ready-field-card)
+(normally r-ready-abnf                  (and task-abnf agent-hugo-available)                  ready-abnf)
+(normally r-ready-length-bounds         (and task-length-bounds agent-hugo-available)         ready-length-bounds)
+(normally r-ready-checksum-detect-order (and task-checksum-detect-order agent-hugo-available) ready-checksum-detect-order)
+(normally r-ready-checksum-i18n         (and task-checksum-i18n agent-hugo-available)         ready-checksum-i18n)
+(normally r-ready-geohash-determinism   (and task-geohash-determinism agent-hugo-available)   ready-geohash-determinism)
+(normally r-ready-bip39-pin             (and task-bip39-pin agent-hugo-available)             ready-bip39-pin)
+(normally r-ready-normative-refs        (and task-normative-refs agent-hugo-available)        ready-normative-refs)
+(normally r-ready-crc-branding          (and task-crc-branding agent-hugo-available)          ready-crc-branding)
+(normally r-ready-ipr-trim              (and task-ipr-trim agent-hugo-available)              ready-ipr-trim)
+(normally r-ready-sec-headers           (and task-sec-headers agent-hugo-available)           ready-sec-headers)
+(normally r-ready-xrefs                 (and task-xrefs agent-hugo-available)                 ready-xrefs)
+(normally r-ready-altitude-status       (and task-altitude-status agent-hugo-available)       ready-altitude-status)
+(normally r-ready-parity-framing        (and task-parity-framing agent-hugo-available)        ready-parity-framing)
+(normally r-ready-typos                 (and task-typos agent-hugo-available)                 ready-typos)
+
+;;; ---------------------------------------------------------------------------
+;;; Assignment rules -- single editor (hugo) owns every fix
+;;; ---------------------------------------------------------------------------
+(normally r-assign-crc-vectors-hugo           (and ready-crc-vectors agent-hugo-available)           assign-to-crc-vectors-hugo)
+(normally r-assign-field-card-hugo            (and ready-field-card agent-hugo-available)            assign-to-field-card-hugo)
+(normally r-assign-abnf-hugo                  (and ready-abnf agent-hugo-available)                  assign-to-abnf-hugo)
+(normally r-assign-length-bounds-hugo         (and ready-length-bounds agent-hugo-available)         assign-to-length-bounds-hugo)
+(normally r-assign-checksum-detect-order-hugo (and ready-checksum-detect-order agent-hugo-available) assign-to-checksum-detect-order-hugo)
+(normally r-assign-checksum-i18n-hugo         (and ready-checksum-i18n agent-hugo-available)         assign-to-checksum-i18n-hugo)
+(normally r-assign-geohash-determinism-hugo   (and ready-geohash-determinism agent-hugo-available)   assign-to-geohash-determinism-hugo)
+(normally r-assign-bip39-pin-hugo             (and ready-bip39-pin agent-hugo-available)             assign-to-bip39-pin-hugo)
+(normally r-assign-normative-refs-hugo        (and ready-normative-refs agent-hugo-available)        assign-to-normative-refs-hugo)
+(normally r-assign-crc-branding-hugo          (and ready-crc-branding agent-hugo-available)          assign-to-crc-branding-hugo)
+(normally r-assign-ipr-trim-hugo              (and ready-ipr-trim agent-hugo-available)              assign-to-ipr-trim-hugo)
+(normally r-assign-sec-headers-hugo           (and ready-sec-headers agent-hugo-available)           assign-to-sec-headers-hugo)
+(normally r-assign-xrefs-hugo                 (and ready-xrefs agent-hugo-available)                 assign-to-xrefs-hugo)
+(normally r-assign-altitude-status-hugo       (and ready-altitude-status agent-hugo-available)       assign-to-altitude-status-hugo)
+(normally r-assign-parity-framing-hugo        (and ready-parity-framing agent-hugo-available)        assign-to-parity-framing-hugo)
+(normally r-assign-typos-hugo                 (and ready-typos agent-hugo-available)                 assign-to-typos-hugo)
+
+;;; ---------------------------------------------------------------------------
+;;; Submit gating -- blockers must all be completed before the draft ships
+;;; ---------------------------------------------------------------------------
+(normally r-submit-blocked agent-hugo-available (not ready-to-submit))
+(normally r-submit-ready
+  (and completed-crc-vectors
+       completed-field-card
+       completed-abnf
+       completed-length-bounds
+       completed-checksum-detect-order
+       completed-checksum-i18n)
+  ready-to-submit)
+(prefer r-submit-ready r-submit-blocked)
+
+(meta r-submit-ready
+  (description "Draft is submittable once all six blocker fixes are completed")
+  (justification "Blockers make the spec un-implementable from the text alone"))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:12Z"
+  (given claim-v1-crc-vectors)
+  (normally r-cl-state-v1-crc-vectors claim-v1-crc-vectors state-claimed-v1-crc-vectors)
+  (normally r-cl-chain-v1-crc-vectors state-claimed-v1-crc-vectors claimed-crc-vectors)
+)
+
+;; Propagation rules: failures in 'crc-vectors' block downstream tasks
+(normally r-propagate-to-submit-from-crc-vectors-failed failed-crc-vectors upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-crc-vectors-permanently-failed permanently-failed-crc-vectors upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-crc-vectors-stale-v1 stale-v1-crc-vectors upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-crc-vectors-timeout-v1 timeout-v1-crc-vectors upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-crc-vectors-blocked upstream-blocked-crc-vectors upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:12Z"
+  (given completed-crc-vectors))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:34Z"
+  (given claim-v1-field-card)
+  (normally r-cl-state-v1-field-card claim-v1-field-card state-claimed-v1-field-card)
+  (normally r-cl-chain-v1-field-card state-claimed-v1-field-card claimed-field-card)
+)
+
+;; Propagation rules: failures in 'field-card' block downstream tasks
+(normally r-propagate-to-submit-from-field-card-failed failed-field-card upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-field-card-permanently-failed permanently-failed-field-card upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-field-card-stale-v1 stale-v1-field-card upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-field-card-timeout-v1 timeout-v1-field-card upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-field-card-blocked upstream-blocked-field-card upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:34Z"
+  (given completed-field-card))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:34Z"
+  (given claim-v1-abnf)
+  (normally r-cl-state-v1-abnf claim-v1-abnf state-claimed-v1-abnf)
+  (normally r-cl-chain-v1-abnf state-claimed-v1-abnf claimed-abnf)
+)
+
+;; Propagation rules: failures in 'abnf' block downstream tasks
+(normally r-propagate-to-submit-from-abnf-failed failed-abnf upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-abnf-permanently-failed permanently-failed-abnf upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-abnf-stale-v1 stale-v1-abnf upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-abnf-timeout-v1 timeout-v1-abnf upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-abnf-blocked upstream-blocked-abnf upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:34Z"
+  (given completed-abnf))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-length-bounds)
+  (normally r-cl-state-v1-length-bounds claim-v1-length-bounds state-claimed-v1-length-bounds)
+  (normally r-cl-chain-v1-length-bounds state-claimed-v1-length-bounds claimed-length-bounds)
+)
+
+;; Propagation rules: failures in 'length-bounds' block downstream tasks
+(normally r-propagate-to-submit-from-length-bounds-failed failed-length-bounds upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-length-bounds-permanently-failed permanently-failed-length-bounds upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-length-bounds-stale-v1 stale-v1-length-bounds upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-length-bounds-timeout-v1 timeout-v1-length-bounds upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-length-bounds-blocked upstream-blocked-length-bounds upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-length-bounds))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-checksum-detect-order)
+  (normally r-cl-state-v1-checksum-detect-order claim-v1-checksum-detect-order state-claimed-v1-checksum-detect-order)
+  (normally r-cl-chain-v1-checksum-detect-order state-claimed-v1-checksum-detect-order claimed-checksum-detect-order)
+)
+
+;; Propagation rules: failures in 'checksum-detect-order' block downstream tasks
+(normally r-propagate-to-submit-from-checksum-detect-order-failed failed-checksum-detect-order upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-detect-order-permanently-failed permanently-failed-checksum-detect-order upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-detect-order-stale-v1 stale-v1-checksum-detect-order upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-detect-order-timeout-v1 timeout-v1-checksum-detect-order upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-detect-order-blocked upstream-blocked-checksum-detect-order upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-checksum-detect-order))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-checksum-i18n)
+  (normally r-cl-state-v1-checksum-i18n claim-v1-checksum-i18n state-claimed-v1-checksum-i18n)
+  (normally r-cl-chain-v1-checksum-i18n state-claimed-v1-checksum-i18n claimed-checksum-i18n)
+)
+
+;; Propagation rules: failures in 'checksum-i18n' block downstream tasks
+(normally r-propagate-to-submit-from-checksum-i18n-failed failed-checksum-i18n upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-i18n-permanently-failed permanently-failed-checksum-i18n upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-i18n-stale-v1 stale-v1-checksum-i18n upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-i18n-timeout-v1 timeout-v1-checksum-i18n upstream-blocked-to-submit)
+(normally r-propagate-to-submit-from-checksum-i18n-blocked upstream-blocked-checksum-i18n upstream-blocked-to-submit)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-checksum-i18n))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-geohash-determinism)
+  (normally r-cl-state-v1-geohash-determinism claim-v1-geohash-determinism state-claimed-v1-geohash-determinism)
+  (normally r-cl-chain-v1-geohash-determinism state-claimed-v1-geohash-determinism claimed-geohash-determinism)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-geohash-determinism))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-bip39-pin)
+  (normally r-cl-state-v1-bip39-pin claim-v1-bip39-pin state-claimed-v1-bip39-pin)
+  (normally r-cl-chain-v1-bip39-pin state-claimed-v1-bip39-pin claimed-bip39-pin)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-bip39-pin))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-normative-refs)
+  (normally r-cl-state-v1-normative-refs claim-v1-normative-refs state-claimed-v1-normative-refs)
+  (normally r-cl-chain-v1-normative-refs state-claimed-v1-normative-refs claimed-normative-refs)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-normative-refs))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-crc-branding)
+  (normally r-cl-state-v1-crc-branding claim-v1-crc-branding state-claimed-v1-crc-branding)
+  (normally r-cl-chain-v1-crc-branding state-claimed-v1-crc-branding claimed-crc-branding)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-crc-branding))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-ipr-trim)
+  (normally r-cl-state-v1-ipr-trim claim-v1-ipr-trim state-claimed-v1-ipr-trim)
+  (normally r-cl-chain-v1-ipr-trim state-claimed-v1-ipr-trim claimed-ipr-trim)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-ipr-trim))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-sec-headers)
+  (normally r-cl-state-v1-sec-headers claim-v1-sec-headers state-claimed-v1-sec-headers)
+  (normally r-cl-chain-v1-sec-headers state-claimed-v1-sec-headers claimed-sec-headers)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-sec-headers))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-xrefs)
+  (normally r-cl-state-v1-xrefs claim-v1-xrefs state-claimed-v1-xrefs)
+  (normally r-cl-chain-v1-xrefs state-claimed-v1-xrefs claimed-xrefs)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-xrefs))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-altitude-status)
+  (normally r-cl-state-v1-altitude-status claim-v1-altitude-status state-claimed-v1-altitude-status)
+  (normally r-cl-chain-v1-altitude-status state-claimed-v1-altitude-status claimed-altitude-status)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-altitude-status))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-parity-framing)
+  (normally r-cl-state-v1-parity-framing claim-v1-parity-framing state-claimed-v1-parity-framing)
+  (normally r-cl-chain-v1-parity-framing state-claimed-v1-parity-framing claimed-parity-framing)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-parity-framing))
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given claim-v1-typos)
+  (normally r-cl-state-v1-typos claim-v1-typos state-claimed-v1-typos)
+  (normally r-cl-chain-v1-typos state-claimed-v1-typos claimed-typos)
+)
+
+(claims agent:hugo
+  :at "2026-06-20T13:12:35Z"
+  (given completed-typos))
