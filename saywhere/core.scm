@@ -187,12 +187,25 @@
 
   Returns:
     decode-result with coordinates, bounds, and precision level"
-  ;; Step 1: Parse phrase
-  (let ((words (string-split phrase #\.)))
+  ;; Step 1: Parse phrase and separate an optional terminal checksum word.
+  ;; The checksum vocabulary is disjoint from BIP-39, so a trailing checksum
+  ;; word is unambiguous. It MUST be detected and removed BEFORE the 1-6
+  ;; location-word count is checked, otherwise a validated 6-word phrase
+  ;; (6 location words + 1 checksum = 7 tokens) would be wrongly rejected.
+  (let* ((tokens (string-split phrase #\.))
+         (has-checksum (and (>= (length tokens) 2)
+                            (checksum-word? (last tokens))))
+         (provided-checksum (and has-checksum (last tokens)))
+         (words (if has-checksum (drop-right tokens 1) tokens)))
+
+    ;; Validate the terminal checksum (if present) against the location words.
+    (when has-checksum
+      (when (eq? (validate-terminal-checksum words provided-checksum) 'invalid)
+        (error "Terminal checksum validation failed" provided-checksum)))
 
     (let ((word-count (length words)))
       (unless (and (>= word-count 1) (<= word-count 6))
-        (error "Invalid hierarchical phrase length: must be 1-6 words" word-count))
+        (error "Invalid hierarchical phrase length: must be 1-6 location words" word-count))
 
       ;; Step 2: Validate word format
       (for-each (lambda (word)

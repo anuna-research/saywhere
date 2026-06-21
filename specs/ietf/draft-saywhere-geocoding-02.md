@@ -32,6 +32,7 @@ normative:
       RFC: 8141
     target: https://www.rfc-editor.org/info/rfc8141
 
+informative:
   BIP39:
     title: "BIP 0039: Mnemonic code for generating deterministic keys"
     author:
@@ -49,7 +50,6 @@ normative:
     date: 2008
     target: https://en.wikipedia.org/wiki/Geohash
 
-informative:
   RFC3552:
     title: "Guidelines for Writing RFC Text on Security Considerations"
     author:
@@ -92,7 +92,7 @@ informative:
 
 --- abstract
 
-This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to meter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to centimeter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
 
 --- middle
 
@@ -302,7 +302,11 @@ which has the SHA-256 digest:
 
 Implementations MUST verify the SHA-256 digest of the loaded wordlist against
 the value published for the wordlist version in use before encoding or decoding.
-A mismatch MUST be treated as a fatal error. Distributions of the JSON wordlist
+A mismatch MUST be treated as a fatal error. Conformance depends on these exact
+wordlist bytes (identified by digest) and on the geohash algorithm specified in
+{{geohash-appendix}}, not on any external URL; the {{BIP39}} and {{GEOHASH}}
+citations are therefore informative retrieval pointers, and this document is
+self-contained for implementation. Distributions of the JSON wordlist
 file SHOULD carry their own published digest; the reference distribution of
 `bip39-english.json` (SayWhere 1.0.0) has SHA-256
 `fc26476d7c5320c19392f830476f3552d603ec396699312ef85aa0939d49a1f6`.
@@ -330,9 +334,8 @@ Wordlists MUST be stored in JSON format:
   "description": "BIP-39 English wordlist for SayWhere",
   "created": "2025-10-10",
   "word_count": 2048,
-  "source": "https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt",
-  "source_sha256": "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
-  "license": "public-domain",
+  "source": "https://github.com/bitcoin/bips/tree/master/bip-0039",
+  "license": "MIT",
   "words": [
     "abandon",
     "ability",
@@ -380,9 +383,9 @@ longitude:    float  # -180.0 to 180.0 (degrees)
 max_precision: int   # 1-6 words (default: 3)
 wordlist:     array  # Array of 2,048 words (BIP-39)
 
-# Note: altitude is NOT encoded into the word phrase. It is carried as a
-# separate, OPTIONAL field of the URN form (see {{urn-format}}) and quantized
-# per {{altitude-support}}.
+# Note: altitude is NOT encoded into the word phrase. It is carried as
+# a separate OPTIONAL field of the URN form (Section "URN Format") and
+# quantized per Section "Altitude Support".
 ~~~~
 
 ### Algorithm Steps
@@ -422,7 +425,7 @@ FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
 
     KEY PROPERTIES:
     1. Each word encodes 2 geohash characters (10 bits)
-    2. BIP-39 wordlist (2048 words = 11 bits) provides 1 extra bit for checksum
+    2. BIP-39 wordlist (2048 = 11 bits) gives 1 spare bit for parity
     3. Fully reversible: words → geohash is deterministic O(1) operation
     4. Prefix-preserving: shorter phrases are prefixes of longer ones
     """
@@ -440,15 +443,15 @@ FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
         # Convert 2-char chunk to 10-bit value (0-1023)
         char1 = chunk[0]
         char2 = chunk[1]
-        char1_index = index_of(char1 in base32_alphabet)  # 0-31 (5 bits)
-        char2_index = index_of(char2 in base32_alphabet)  # 0-31 (5 bits)
+        char1_index = index_of(char1 in base32_alphabet)  # 0-31
+        char2_index = index_of(char2 in base32_alphabet)  # 0-31
 
-        chunk_value = (char1_index * 32) + char2_index  # 0-1023 (10 bits)
+        chunk_value = (char1_index * 32) + char2_index  # 0-1023
 
         # Calculate simple parity checksum (1 bit)
-        checksum_bit = popcount(chunk_value) MOD 2  # Count of 1-bits mod 2
+        checksum_bit = popcount(chunk_value) MOD 2  # parity
 
-        # Combine: (10-bit data << 1) | 1-bit checksum = 11-bit word index
+        # Combine: (data << 1) | parity = 11-bit index
         word_index = (chunk_value << 1) | checksum_bit  # 0-2047
 
         word_indices.append(word_index)
@@ -467,7 +470,8 @@ FOR word_count FROM 1 TO max_precision:
     geohash_prefix = geohash[0 : word_count * 2]
 
     # Generate word indices for this precision level
-    word_indices = geohash_to_word_indices_hierarchical(geohash_prefix, word_count)
+    word_indices = geohash_to_word_indices_hierarchical(
+        geohash_prefix, word_count)
 
     # Map indices to words
     words = [wordlist[idx] for idx in word_indices]
@@ -548,9 +552,8 @@ location-word count is validated. Otherwise a fully-validated 6-word phrase
 ~~~~
 tokens = split(phrase, ".")
 
-# Detect and strip an optional terminal checksum word.
-# Checksum words come from a vocabulary disjoint from BIP-39 (see Section
-# "Optional Terminal Checksum"), so this test is unambiguous.
+# Detect and strip an optional terminal checksum word. Checksum words
+# are disjoint from BIP-39, so this trailing-word test is unambiguous.
 checksum_word = NULL
 IF length(tokens) >= 2 AND tokens[last] IN CHECKSUM_32:
     checksum_word = tokens[last]
@@ -560,9 +563,9 @@ ELSE:
 
 word_count = length(words)
 
-# The 1-6 limit applies to LOCATION words, after the checksum is removed.
+# The 1-6 limit applies to LOCATION words (checksum already removed).
 IF word_count < 1 OR word_count > 6:
-    RAISE ERROR "Invalid hierarchical phrase length (must be 1-6 location words)"
+    RAISE ERROR "Bad phrase length: must be 1-6 location words"
 
 FOR each word IN words:
     IF NOT is_lowercase_alphabetic(word):
@@ -637,8 +640,8 @@ RETURN {
         "longitude": longitude
     },
     "bounds": {
-        "latitude": {"min": latitude - lat_error, "max": latitude + lat_error},
-        "longitude": {"min": longitude - lon_error, "max": longitude + lon_error}
+        "latitude":  {"min": lat - lat_err, "max": lat + lat_err},
+        "longitude": {"min": lon - lon_err, "max": lon + lon_err}
     },
     "precision_level": word_count,
     "geohash": geohash
@@ -652,10 +655,10 @@ RETURN {
 SayWhere hierarchical phrases exhibit true spatial prefix relationships:
 
 ~~~~
-grape                           # Contains all locations starting with "grape.*"
-grape.column                    # Contains all locations starting with "grape.column.*"
-grape.column.hip                # Contains all locations starting with "grape.column.hip.*"
-grape.column.hip.thought        # Contains all locations starting with "grape.column.hip.thought.*"
+grape                     # contains all "grape.*"
+grape.column              # contains all "grape.column.*"
+grape.column.hip          # contains all "grape.column.hip.*"
+grape.column.hip.thought  # contains all "grape.column.hip.thought.*"
 ~~~~
 
 **Mathematical Property:** If phrase A is a prefix of phrase B, then the spatial area of A contains the spatial area of B.
@@ -880,7 +883,7 @@ This is an error-detection mechanism, not an integrity or authentication
 mechanism (see {{security-considerations}}).
 
 **Properties:**
-- **Distribution:** Near-uniform across the 32 words (chi-square ~18.85 over 32 bins, well below the ~44.3 rejection threshold at 31 degrees of freedom)
+- **Distribution:** Near-uniform across the 32 words (sampled chi-square statistics over 32 bins fall well below the ~44.3 rejection threshold at 31 degrees of freedom; the exact value varies by sample)
 - **Residual error rate:** ~1 in 32 (~3.1%) undetected for random corruption
 - **Computation:** Fast with a 256-entry lookup table (~1 operation per byte)
 - **Implementation:** Available in all programming languages
@@ -1002,7 +1005,7 @@ Received: "grape.color.hip.toad" (column → color)
 
 # LSB parity passes (both valid BIP-39 words)
 # Terminal checksum fails:
-expected = compute_terminal_checksum_crc8(["grape", "color", "hip"]) → "cyan"
+expected = crc8_checksum(["grape", "color", "hip"]) -> "cyan"
 received = "toad"
 # Error detected! ✗ ("cyan" != "toad")
 ~~~~
@@ -1129,9 +1132,15 @@ Standard step configurations:
 
 ## Range Limits
 
+These limits are expressed in quantized **units** (the value carried in the URN),
+not meters. The meters-domain input range an implementation accepts before
+quantization is separate and application-defined (the reference implementation
+validates raw altitude input to [-30000, 30000] meters). With a 3.0 m step, the
+unit range below spans -3000 m to +30000 m.
+
 ~~~~
-MIN_ALTITUDE_UNITS = -1000  # Lowest representable value
-MAX_ALTITUDE_UNITS = 10000  # Highest representable value
+MIN_ALTITUDE_UNITS = -1000  # Lowest representable value (units)
+MAX_ALTITUDE_UNITS = 10000  # Highest representable value (units)
 ~~~~
 
 # URN Format {#urn-format}
@@ -1141,7 +1150,7 @@ MAX_ALTITUDE_UNITS = 10000  # Highest representable value
 SayWhere defines a canonical URN format ({{!RFC8141}} compliant):
 
 ~~~~
-urn:saywhere:{language}:{word1}.{word2}.{word3}.{wordN}.{checksum}[:{altitude}]
+urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 ~~~~
 
 ## Components
@@ -1195,20 +1204,19 @@ Checksum").
 ~~~~abnf
 saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
-language     = 2lower [ "-" 4lower ]      ; ISO 639-1, optional script subtag
-                                          ; e.g. en, es, zh-hans
+; language: ISO 639-1, optional script subtag, e.g. en, es, zh-hans
+language     = 2lower [ "-" 4lower ]
 
+; phrase: 1 to 6 location words, optional trailing checksum word
 phrase       = location *5( "." location ) [ "." checksum ]
-                                          ; 1 to 6 location words,
-                                          ; optional terminal checksum
-location     = 3*8lower                   ; a BIP-39 word
-checksum     = 3*8lower                   ; a terminal checksum word
+location     = 3*8lower            ; a BIP-39 word
+checksum     = 3*8lower            ; a terminal checksum word
 
-altitude     = [ "-" ] 1*5DIGIT           ; unitless integer;
-                                          ; semantic range [-1000, 10000]
+; altitude: unitless integer, semantic range -1000 to 10000
+altitude     = [ "-" ] 1*5DIGIT
 
-lower        = %x61-7A                     ; lowercase a-z
-DIGIT        = %x30-39                      ; 0-9
+lower        = %x61-7A             ; lowercase a-z
+DIGIT        = %x30-39             ; 0-9
 ~~~~
 
 The grammar deliberately cannot distinguish `location` from `checksum`
@@ -1313,11 +1321,14 @@ This document requests the registration of the "saywhere" URN namespace in the "
 
 Per {{RFC8141}} Section 6, the following registration template is provided:
 
-Namespace ID:
+Namespace Identifier:
 : saywhere
 
-Registration Information:
-: Version 1, 2025-10-12
+Version:
+: 1
+
+Date:
+: 2026-06-20
 
 Declared registrant:
 : SayWhere Contributors
@@ -1332,7 +1343,7 @@ Relevant ancillary documentation:
 : This document serves as the specification for the saywhere URN namespace
 
 Identifier uniqueness considerations:
-: Uniqueness is guaranteed by the deterministic encoding algorithm specified in this document. Each unique geographic coordinate (latitude, longitude, altitude) and wordlist language combination produces a unique URN.
+: Uniqueness is guaranteed by the deterministic encoding algorithm specified in this document. Each combination of geographic coordinate (latitude, longitude), wordlist language, and OPTIONAL altitude field produces a unique URN at a given precision.
 
 Identifier persistence considerations:
 : SayWhere URNs remain valid and decodable as long as the corresponding wordlist version is available. Wordlists follow semantic versioning and are maintained in public repositories for long-term availability.
@@ -1565,8 +1576,8 @@ Validation:
   - Checksum validates, returns coordinates with checksum_valid=true ✓
 
 Error Detection Test:
-  Corrupted: "grape.color.hip.toad" (column→color)
-  Expected CRC-8 checksum for ["grape", "color", "hip"] → "cyan" ≠ "toad"
+  Corrupted: "grape.color.hip.toad" (column->color)
+  Expected CRC-8 for ["grape","color","hip"] -> "cyan" != "toad"
   Validation fails, error detected ✓
 ~~~~
 
