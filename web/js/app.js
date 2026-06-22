@@ -1390,6 +1390,20 @@ class UIController {
     return m ? `${phrase}:${m}` : phrase;
   }
 
+  // True when the search input is a SayWhere phrase / URN / saywhere URL rather
+  // than an address: no spaces, and every word is a known location or checksum
+  // word. A bare dotted phrase needs 2+ words to avoid matching a common word.
+  looksLikePhrase(q) {
+    const s = q.trim();
+    if (/\s/.test(s)) return false; // addresses have spaces; phrases don't
+    const explicit = /^urn:saywhere:/i.test(s) || /saywhere\.(org|pages\.dev)/i.test(s);
+    if (!explicit && !s.includes('.')) return false;
+    const segs = this.parsePhraseInput(s).phrase.split('.').filter(Boolean);
+    if (!segs.length || (!explicit && segs.length < 2)) return false;
+    const wl = this.decoder.wordlist;
+    return segs.every((w) => wl.getIndex(w) !== null || isChecksumWord(w));
+  }
+
   // Forward-geocode an address via OpenStreetMap Nominatim, then encode it.
   // Search-on-submit only (no per-keystroke autocomplete), throttled ≥1s and
   // cached — per Nominatim's usage policy.
@@ -1404,6 +1418,18 @@ class UIController {
       this.el.lat.value = coord.lat.toFixed(6);
       this.el.lon.value = coord.lon.toFixed(6);
       this.handleEncode(true);
+      if (this.sheet) this.sheet.expand();
+      return;
+    }
+
+    // A SayWhere phrase / URN / saywhere URL → decode it directly (no geocoding).
+    if (this.looksLikePhrase(q)) {
+      const { phrase, altitude } = this.parsePhraseInput(q);
+      this.el.address.value = '';
+      if (this.el.addressSuggest) this.el.addressSuggest.hidden = true;
+      this.setMode('decode');
+      this.el.phrase.value = altitude != null ? `${phrase}:${altitude}` : phrase;
+      this.handleDecode(true);
       if (this.sheet) this.sheet.expand();
       return;
     }
@@ -1481,7 +1507,7 @@ class UIController {
   decodableWords() {
     if (!this._decodable) {
       const pool = [];
-      this.wordlist.words.forEach((w, i) => { if (validateWordParity(i)) pool.push(w); });
+      this.decoder.wordlist.words.forEach((w, i) => { if (validateWordParity(i)) pool.push(w); });
       this._decodable = pool.concat(CHECKSUM_32);
     }
     return this._decodable;
