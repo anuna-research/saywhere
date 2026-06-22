@@ -87,11 +87,14 @@ function validateWordParity(wordIndex) {
 }
 function extractChunkFromWordIndex(wordIndex) { return wordIndex >> 1; }
 
+// Terminal checksum vocabulary (32 words). Colors (0-15), Animals (16-31).
+// Disjoint from all ten official BIP-39 wordlists under both exact match and
+// the BIP-39 four-letter identity rule, so auto-detection is unambiguous.
 const CHECKSUM_32 = [
-  'red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'brown',
-  'black', 'white', 'gray', 'silver', 'gold', 'bronze', 'cyan', 'magenta',
-  'cat', 'dog', 'fox', 'bear', 'lion', 'wolf', 'eagle', 'hawk',
-  'deer', 'fish', 'frog', 'snake', 'owl', 'crow', 'seal', 'whale',
+  'jade', 'amber', 'khaki', 'teal', 'ruby', 'mint', 'azure', 'onyx',
+  'saffron', 'white', 'gray', 'slate', 'pewter', 'lilac', 'fawn', 'beige',
+  'bear', 'swan', 'emu', 'robin', 'jay', 'lark', 'moose', 'newt',
+  'otter', 'owl', 'quail', 'seal', 'gecko', 'puffin', 'toad', 'wren',
 ];
 
 const CRC8_TABLE = new Uint8Array([
