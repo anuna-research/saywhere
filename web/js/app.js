@@ -191,7 +191,7 @@ function geohashChunkToWordIndex(geohash, position) {
 
 function wordIndexToGeohashChunk(wordIndex) {
   if (!validateWordParity(wordIndex)) {
-    throw new Error(`Parity validation failed for word index ${wordIndex}`);
+    throw new Error(`per-word parity check failed (Layer 1) for word index ${wordIndex}`);
   }
   const chunkValue = extractChunkFromWordIndex(wordIndex);
   return base32IndexToChar(Math.floor(chunkValue / 32)) + base32IndexToChar(chunkValue % 32);
@@ -248,7 +248,7 @@ class SayWhereDecoder {
     const index = this.wordlist.getIndex(normalized);
     if (index === null) return { valid: false, error: 'Word not found in wordlist', index: null };
     if (!validateWordParity(index)) {
-      return { valid: false, error: 'Checksum validation failed (possible typo)', index };
+      return { valid: false, error: 'per-word parity check failed (Layer 1) — likely a misheard or mistyped word', index };
     }
     return { valid: true, error: null, index };
   }
@@ -287,6 +287,7 @@ class SayWhereDecoder {
     return {
       coordinates: { latitude: decoded.latitude, longitude: decoded.longitude, altitude: decodedAltitude },
       bounds, geohash, precisionLevel: wordCount, altitude: decodedAltitude,
+      parityValid: true, // Layer 1: every location word passed per-word LSB parity
       hasChecksum, checksumWord,
       checksumValid: hasChecksum ? checksumValidation.valid : null,
       checksumAlgorithm: hasChecksum ? checksumValidation.algorithm : null,
@@ -1730,13 +1731,17 @@ class UIController {
   }
 
   renderDecode(result, phrase) {
+    const parity = result.parityValid
+      ? `<div class="result-meta"><span class="ok">✓ parity OK</span> (Layer 1 · per-word)</div>`
+      : '';
     const checksum = result.hasChecksum
-      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
+      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (Layer 2 · ${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
       : '';
     this.el.results.innerHTML = `
       <div class="result-card">
         <div class="result-meta">${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''} · ${PRECISION_LABELS[result.precisionLevel - 1] || ''}</div>
         <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(phrase)}</code></div>
+        ${parity}
         ${checksum}
         <div class="result-actions">
           <button type="button" class="icon-btn btn-copy" data-phrase="${phrase}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
