@@ -170,12 +170,16 @@
                             location-words))))
     (modulo total 32)))
 
-;; Terminal checksum vocabulary (32 words)
+;; Terminal checksum vocabulary (32 words). Colors (0-15), Animals (16-31).
+;; Chosen to be disjoint from all ten official BIP-39 wordlists under BOTH
+;; exact match AND the BIP-39 four-letter identity rule (no checksum word
+;; shares its first four letters with any location word), so terminal-checksum
+;; auto-detection is unambiguous in every supported language.
 (define *checksum-32*
-  '#("red" "blue" "green" "yellow" "orange" "purple" "pink" "brown"
-     "black" "white" "gray" "silver" "gold" "bronze" "cyan" "magenta"
-     "cat" "dog" "fox" "bear" "lion" "wolf" "eagle" "hawk"
-     "deer" "fish" "frog" "snake" "owl" "crow" "seal" "whale"))
+  '#("jade" "amber" "khaki" "teal" "ruby" "mint" "azure" "onyx"
+     "saffron" "white" "gray" "slate" "pewter" "lilac" "fawn" "beige"
+     "bear" "swan" "emu" "robin" "jay" "lark" "moose" "newt"
+     "otter" "owl" "quail" "seal" "gecko" "puffin" "toad" "wren"))
 
 (define (checksum-word? word)
   "Check if a word is from the checksum vocabulary"

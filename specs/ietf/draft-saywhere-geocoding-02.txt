@@ -129,13 +129,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
        9.1.2.  Use Cases . . . . . . . . . . . . . . . . . . . . . .  29
    10. Altitude Support  . . . . . . . . . . . . . . . . . . . . . .  29
      10.1.  Design Philosophy  . . . . . . . . . . . . . . . . . . .  29
-     10.2.  Quantization . . . . . . . . . . . . . . . . . . . . . .  30
+     10.2.  Quantization . . . . . . . . . . . . . . . . . . . . . .  29
      10.3.  Range Limits . . . . . . . . . . . . . . . . . . . . . .  30
    11. URN Format  . . . . . . . . . . . . . . . . . . . . . . . . .  30
      11.1.  Specification  . . . . . . . . . . . . . . . . . . . . .  30
-     11.2.  Components . . . . . . . . . . . . . . . . . . . . . . .  31
+     11.2.  Components . . . . . . . . . . . . . . . . . . . . . . .  30
      11.3.  Examples . . . . . . . . . . . . . . . . . . . . . . . .  31
-     11.4.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  32
+     11.4.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  31
    12. Security Considerations . . . . . . . . . . . . . . . . . . .  32
      12.1.  Privacy and Location Disclosure  . . . . . . . . . . . .  32
      12.2.  Checksums Are Not Security . . . . . . . . . . . . . . .  33
@@ -1218,12 +1218,12 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    BIP-39 location wordlist:
 
    # Colors (indices 0-15)
-   red, amber, khaki, teal, cyan, purple, maroon, scarlet,
-   crimson, white, gray, slate, mauve, lilac, magenta, beige
+   jade, amber, khaki, teal, ruby, mint, azure, onyx,
+   saffron, white, gray, slate, pewter, lilac, fawn, beige
 
    # Animals (indices 16-31)
-   bear, crow, emu, heron, jay, lark, moose, newt,
-   orca, owl, quail, seal, squid, stork, toad, wren
+   bear, swan, emu, robin, jay, lark, moose, newt,
+   otter, owl, quail, seal, gecko, puffin, toad, wren
 
 
 
@@ -1245,34 +1245,34 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    does (a single CHECKSUM_32 table).  A localized checksum vocabulary
    is NOT defined by this document.
 
-   *Disjointness requirement:* Auto-detection (Step 1 of decoding)
-   relies on the final token being a location word XOR a checksum word.
-   An implementation that supports a given BIP-39 language MUST verify
-   that none of the 32 checksum words appears in that language's
-   wordlist; if a collision exists, that language MUST NOT be used with
-   terminal checksums until the collision is resolved.  This
-   disjointness has been verified for the BIP-39 *English* wordlist (0
-   of 32 checksum words occur in it).  Implementers supporting other
-   languages are responsible for performing and recording the equivalent
-   check.
+   *Disjointness requirement (normative):* Auto-detection (Step 1 of
+   decoding) relies on the final token being a location word XOR a
+   checksum word.  The checksum vocabulary therefore MUST be disjoint
+   from every supported BIP-39 location wordlist under BOTH of the
+   following rules:
+
+   1.  *Exact match:* no checksum word equals any location word.
+
+   2.  *BIP-39 four-letter identity:* BIP-39 identifies a word by its
+       first four letters, so no checksum word may share its first four
+       letters with any location word.  (Without this rule, "crow" and
+       "crowd", or "stork" and "story", are indistinguishable to a
+       BIP-39 decoder.)
+
+   The 32-word vocabulary in this document has been verified to satisfy
+   both rules against all ten official BIP-39 wordlists (English,
+   Spanish, French, Italian, Czech, Portuguese, Japanese, Korean,
+   Chinese Simplified, and Chinese Traditional); the four-letter rule is
+   applied to the six Latin-script lists, and exact disjointness to all
+   ten.  An implementation that adds support for any other location
+   wordlist MUST re-verify both rules against it and MUST NOT use
+   terminal checksums with a wordlist that violates either, until the
+   checksum vocabulary is amended to restore disjointness.
 
 8.3.3.  CRC-8 Algorithm
 
    For systems with computational capability (phones, computers,
    calculators), use CRC-8 for optimal error detection:
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1383,9 +1383,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    CRC-8 Calculation: Word indices: [983, 1399] Bit length: 2 words x 11
    bits = 22 bits -> 3 bytes Packed bytes: [0x7A, 0xF5, 0xDC] CRC-8
    (polynomial 0x07, init 0xFF): 0x84 Checksum index: 0x84 % 32 = 4
-   Checksum: CHECKSUM_32[4] = "cyan"
+   Checksum: CHECKSUM_32[4] = "ruby"
 
-   Result: "kit.puzzle.cyan" ~~~~
+   Result: "kit.puzzle.ruby" ~~~~
 
 8.3.5.  Encoding with Terminal Checksum
 
@@ -1496,8 +1496,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 9.  LSB parity passes (both valid BIP-39 words)
 
    # Terminal checksum fails: expected = crc8_checksum(["grape",
-   "color", "hip"]) -> "cyan" received = "toad" # Error detected! ✗
-   ("cyan" != "toad") ~~~~
+   "color", "hip"]) -> "ruby" received = "toad" # Error detected! ✗
+   ("ruby" != "toad") ~~~~
 
 9.1.  Two Checksum Methods (canonical vs. manual)
 
@@ -1533,34 +1533,34 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    reference card below and matches the reference compute-terminal-
    checksum-simple.
 
-   ┌──────────────────────────────────────┐
-   │   SAYWHERE ADDITIVE CHECKSUM CARD     │
-   ├──────────────────────────────────────┤
-   │ STEP 1: Letter values                 │
-   │ a=1  b=2  c=3  d=4  e=5  f=6  g=7    │
-   │ h=8  i=9  j=10 k=11 l=12 m=13 n=14   │
-   │ o=15 p=16 q=17 r=18 s=19 t=20 u=21   │
-   │ v=22 w=23 x=24 y=25 z=26              │
-   │                                       │
-   │ STEP 2: For each LOCATION word, add   │
-   │         the values of ALL its letters │
-   │ STEP 3: Add those word-sums together  │
-   │ STEP 4: Divide the total by 32        │
-   │ STEP 5: The remainder (0-31) is the   │
-   │         checksum index -> look it up  │
-   │                                       │
-   │ CHECKSUM LOOKUP TABLE:                │
-   │ 0=red    8=crimson 16=bear  24=orca  │
-   │ 1=amber  9=white   17=crow  25=owl   │
-   │ 2=khaki  10=gray   18=emu   26=quail │
-   │ 3=teal   11=slate  19=heron 27=seal  │
-   │ 4=cyan   12=mauve  20=jay   28=squid │
-   │ 5=purple 13=lilac  21=lark  29=stork │
-   │ 6=maroon 14=magenta 22=moose 30=toad │
-   │ 7=scarlet 15=beige 23=newt  31=wren  │
-   └──────────────────────────────────────┘
+   SAYWHERE ADDITIVE CHECKSUM CARD
+
+   STEP 1: Letter values
+           a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
+           j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
+           s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
+   STEP 2: For each LOCATION word, add the values of all its letters
+   STEP 3: Add those word-sums together
+   STEP 4: Divide the total by 32
+   STEP 5: The remainder (0-31) is the checksum index; look it up
+
+      0 jade      8 saffron  16 bear    24 otter
+      1 amber     9 white    17 swan    25 owl
+      2 khaki    10 gray     18 emu     26 quail
+      3 teal     11 slate    19 robin   27 seal
+      4 ruby     12 pewter   20 jay     28 gecko
+      5 mint     13 lilac    21 lark    29 puffin
+      6 azure    14 fawn     22 moose   30 toad
+      7 onyx     15 beige    23 newt    31 wren
 
    *Worked example ("grape.column.hip"):*
+
+   grape  : g7 + r18 + a1 + p16 + e5            = 47
+   column : c3 + o15 + l12 + u21 + m13 + n14    = 78
+   hip    : h8 + i9 + p16                       = 33
+   total  = 47 + 78 + 33                        = 158
+   index  = 158 MOD 32                          = 30  -> "toad"
+
 
 
 
@@ -1569,12 +1569,6 @@ O'Connor                Expires 22 December 2026               [Page 28]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
-
-   grape  : g7 + r18 + a1 + p16 + e5            = 47
-   column : c3 + o15 + l12 + u21 + m13 + n14    = 78
-   hip    : h8 + i9 + p16                       = 33
-   total  = 47 + 78 + 33                        = 158
-   index  = 158 MOD 32                          = 30  -> "toad"
 
    (For this particular location the additive and CRC-8 methods happen
    to agree on "toad"; in general they differ, which is why validators
@@ -1616,16 +1610,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *  *Voice-friendly:* Easier to communicate "twenty" than "twenty
       meters"
 
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 29]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
 10.2.  Quantization
 
    Altitude MUST be quantized to fixed-step increments:
@@ -1634,6 +1618,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
   altitude_units = ROUND(altitude_meters / altitude_step)
 
    Standard step configurations:
+
+
+
+O'Connor                Expires 22 December 2026               [Page 29]
+
+Internet-Draft             SayWhere Geocoding                  June 2026
+
 
      +===========+===========+=========+=========+==================+
      | Use Case  | Step Size | Example | Encoded | Notes            |
@@ -1674,14 +1665,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
  urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 
-
-
-
-O'Connor                Expires 22 December 2026               [Page 30]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
 11.2.  Components
 
    *  urn:saywhere - Namespace identifier (fixed)
@@ -1691,6 +1674,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
       en, es, fr, it, ja, ko, cs, pt, zh-hans, zh-hant.  A bare ISO
       639-1 code cannot distinguish Simplified from Traditional Chinese,
       so the script subtag is REQUIRED for those.
+
+
+
+O'Connor                Expires 22 December 2026               [Page 30]
+
+Internet-Draft             SayWhere Geocoding                  June 2026
+
 
    *  {word1}.{word2}.… - One to six BIP-39 location words
 
@@ -1731,14 +1721,22 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    they require the corresponding BIP-39 language wordlist to compute
    and to verify disjointness (see "Optional Terminal Checksum").
 
+11.4.  Parsing Grammar (ABNF)
+
+
+
+
+
+
+
+
+
 
 
 O'Connor                Expires 22 December 2026               [Page 31]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
-
-11.4.  Parsing Grammar (ABNF)
 
    saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
@@ -1786,6 +1784,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  *Sharing Controls*: Applications SHOULD implement access controls
       before transmitting or displaying location phrases
+
+
 
 
 
@@ -2342,7 +2342,7 @@ B.1.4.  Test Case 4: With Terminal Checksum
 
   Error Detection Test:
     Corrupted: "grape.color.hip.toad" (column->color)
-    Expected CRC-8 for ["grape","color","hip"] -> "cyan" != "toad"
+    Expected CRC-8 for ["grape","color","hip"] -> "ruby" != "toad"
     Validation fails, error detected ✓
 
 

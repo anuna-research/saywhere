@@ -794,12 +794,12 @@ The terminal checksum uses a 32-word vocabulary distinct from the BIP-39 locatio
 
 ~~~~
 # Colors (indices 0-15)
-red, amber, khaki, teal, cyan, purple, maroon, scarlet,
-crimson, white, gray, slate, mauve, lilac, magenta, beige
+jade, amber, khaki, teal, ruby, mint, azure, onyx,
+saffron, white, gray, slate, pewter, lilac, fawn, beige
 
 # Animals (indices 16-31)
-bear, crow, emu, heron, jay, lark, moose, newt,
-orca, owl, quail, seal, squid, stork, toad, wren
+bear, swan, emu, robin, jay, lark, moose, newt,
+otter, owl, quail, seal, gecko, puffin, toad, wren
 ~~~~
 
 These words are:
@@ -813,14 +813,25 @@ checksum auto-detection rule simple and uniform across languages, and is what
 the reference implementation does (a single `CHECKSUM_32` table). A localized
 checksum vocabulary is NOT defined by this document.
 
-**Disjointness requirement:** Auto-detection (Step 1 of decoding) relies on the
-final token being a location word XOR a checksum word. An implementation that
-supports a given BIP-39 language MUST verify that none of the 32 checksum words
-appears in that language's wordlist; if a collision exists, that language MUST
-NOT be used with terminal checksums until the collision is resolved. This
-disjointness has been verified for the BIP-39 **English** wordlist (0 of 32
-checksum words occur in it). Implementers supporting other languages are
-responsible for performing and recording the equivalent check.
+**Disjointness requirement (normative):** Auto-detection (Step 1 of decoding)
+relies on the final token being a location word XOR a checksum word. The
+checksum vocabulary therefore MUST be disjoint from every supported BIP-39
+location wordlist under BOTH of the following rules:
+
+1. **Exact match:** no checksum word equals any location word.
+2. **BIP-39 four-letter identity:** BIP-39 identifies a word by its first four
+   letters, so no checksum word may share its first four letters with any
+   location word. (Without this rule, "crow" and "crowd", or "stork" and
+   "story", are indistinguishable to a BIP-39 decoder.)
+
+The 32-word vocabulary in this document has been verified to satisfy both rules
+against all ten official BIP-39 wordlists (English, Spanish, French, Italian,
+Czech, Portuguese, Japanese, Korean, Chinese Simplified, and Chinese
+Traditional); the four-letter rule is applied to the six Latin-script lists,
+and exact disjointness to all ten. An implementation that adds support for any
+other location wordlist MUST re-verify both rules against it and MUST NOT use
+terminal checksums with a wordlist that violates either, until the checksum
+vocabulary is amended to restore disjointness.
 
 ### CRC-8 Algorithm
 
@@ -917,9 +928,9 @@ CRC-8 Calculation:
   Packed bytes: [0x7A, 0xF5, 0xDC]
   CRC-8 (polynomial 0x07, init 0xFF): 0x84
   Checksum index: 0x84 % 32 = 4
-  Checksum: CHECKSUM_32[4] = "cyan"
+  Checksum: CHECKSUM_32[4] = "ruby"
 
-Result: "kit.puzzle.cyan"
+Result: "kit.puzzle.ruby"
 ~~~~
 
 ### Encoding with Terminal Checksum
@@ -1005,9 +1016,9 @@ Received: "grape.color.hip.toad" (column → color)
 
 # LSB parity passes (both valid BIP-39 words)
 # Terminal checksum fails:
-expected = crc8_checksum(["grape", "color", "hip"]) -> "cyan"
+expected = crc8_checksum(["grape", "color", "hip"]) -> "ruby"
 received = "toad"
-# Error detected! ✗ ("cyan" != "toad")
+# Error detected! ✗ ("ruby" != "toad")
 ~~~~
 
 ### Two Checksum Methods (canonical vs. manual)
@@ -1034,32 +1045,25 @@ word, modulo 32. It is hand-computable with the printed reference card below and
 matches the reference `compute-terminal-checksum-simple`.
 
 ~~~~
-┌──────────────────────────────────────┐
-│   SAYWHERE ADDITIVE CHECKSUM CARD     │
-├──────────────────────────────────────┤
-│ STEP 1: Letter values                 │
-│ a=1  b=2  c=3  d=4  e=5  f=6  g=7    │
-│ h=8  i=9  j=10 k=11 l=12 m=13 n=14   │
-│ o=15 p=16 q=17 r=18 s=19 t=20 u=21   │
-│ v=22 w=23 x=24 y=25 z=26              │
-│                                       │
-│ STEP 2: For each LOCATION word, add   │
-│         the values of ALL its letters │
-│ STEP 3: Add those word-sums together  │
-│ STEP 4: Divide the total by 32        │
-│ STEP 5: The remainder (0-31) is the   │
-│         checksum index -> look it up  │
-│                                       │
-│ CHECKSUM LOOKUP TABLE:                │
-│ 0=red    8=crimson 16=bear  24=orca  │
-│ 1=amber  9=white   17=crow  25=owl   │
-│ 2=khaki  10=gray   18=emu   26=quail │
-│ 3=teal   11=slate  19=heron 27=seal  │
-│ 4=cyan   12=mauve  20=jay   28=squid │
-│ 5=purple 13=lilac  21=lark  29=stork │
-│ 6=maroon 14=magenta 22=moose 30=toad │
-│ 7=scarlet 15=beige 23=newt  31=wren  │
-└──────────────────────────────────────┘
+SAYWHERE ADDITIVE CHECKSUM CARD
+
+STEP 1: Letter values
+        a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
+        j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
+        s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
+STEP 2: For each LOCATION word, add the values of all its letters
+STEP 3: Add those word-sums together
+STEP 4: Divide the total by 32
+STEP 5: The remainder (0-31) is the checksum index; look it up
+
+   0 jade      8 saffron  16 bear    24 otter
+   1 amber     9 white    17 swan    25 owl
+   2 khaki    10 gray     18 emu     26 quail
+   3 teal     11 slate    19 robin   27 seal
+   4 ruby     12 pewter   20 jay     28 gecko
+   5 mint     13 lilac    21 lark    29 puffin
+   6 azure    14 fawn     22 moose   30 toad
+   7 onyx     15 beige    23 newt    31 wren
 ~~~~
 
 **Worked example ("grape.column.hip"):**
@@ -1577,7 +1581,7 @@ Validation:
 
 Error Detection Test:
   Corrupted: "grape.color.hip.toad" (column->color)
-  Expected CRC-8 for ["grape","color","hip"] -> "cyan" != "toad"
+  Expected CRC-8 for ["grape","color","hip"] -> "ruby" != "toad"
   Validation fails, error detected ✓
 ~~~~
 
