@@ -1570,6 +1570,9 @@ class UIController {
       const precision = parseInt(this.el.precision.value);
       const altitude = this.getAltitude();
       this._altitude = altitude; // remembered so Copy/Share can include it
+      // Surface a set altitude so it isn't hidden in the collapsed section
+      // (parity with decode) — makes the ":<metres>" in the result discoverable.
+      if (altitude) this.el.altitude.closest('details')?.setAttribute('open', '');
       const includeChecksum = this.el.checksum.checked;
       if (isNaN(lat) || isNaN(lon)) throw new Error('Enter a valid latitude and longitude.');
 
