@@ -623,17 +623,9 @@
 
         <details class="adv">
           <summary>Altitude (optional)</summary>
-          <label class="field">Altitude (meters)
-            <input type="number" id="altitude" placeholder="0" step="3" value="0" inputmode="numeric">
-            <small>0 = ground · positive = above · negative = below</small>
-          </label>
-          <label class="field">Step size
-            <select id="altitude-step">
-              <option value="1">1 m — Precise</option>
-              <option value="3" selected>3 m — Floors</option>
-              <option value="5">5 m — Parking levels</option>
-              <option value="100">100 m — Flight levels</option>
-            </select>
+          <label class="field">Altitude (metres above WGS-84)
+            <input type="number" id="altitude" placeholder="0" step="any" value="0" inputmode="decimal">
+            <small>0 = ellipsoid · positive = above · negative = below</small>
           </label>
         </details>
 

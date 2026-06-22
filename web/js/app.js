@@ -199,7 +199,7 @@ function wordIndexToGeohashChunk(wordIndex) {
 
 class SayWhereEncoder {
   constructor(wordlist) { this.wordlist = wordlist; }
-  encode(latitude, longitude, maxPrecision = 5, altitude = null, altitudeStepSize = 3.0, includeChecksum = false) {
+  encode(latitude, longitude, maxPrecision = 5, altitude = null, includeChecksum = false) {
     if (latitude < -90 || latitude > 90) throw new Error(`Invalid latitude: ${latitude}`);
     if (longitude < -180 || longitude > 180) throw new Error(`Invalid longitude: ${longitude}`);
     if (maxPrecision < 1 || maxPrecision > 6) throw new Error(`Invalid maxPrecision: ${maxPrecision}`);
@@ -226,12 +226,9 @@ class SayWhereEncoder {
       checksumWord = getChecksumWord(computeTerminalChecksumCRC8(wordIndicesList[maxPrecision - 1]));
     }
 
-    let altitudeUnits = null;
-    if (altitude !== null && altitude !== 0) altitudeUnits = Math.round(altitude / altitudeStepSize);
-
     return {
       phrases, phrasesWithChecksum, checksumWord, geohash,
-      altitude: altitude !== null ? altitude : null, altitudeUnits, altitudeStepSize,
+      altitude: altitude !== null ? altitude : null, // metres above WGS-84 (RFC 5870)
       coordinates: { latitude, longitude }, version: this.wordlist.version,
     };
   }
@@ -902,7 +899,7 @@ class UIController {
       phrase: $('phrase'),
       precision: $('precision'), precisionLabel: $('precision-label'),
       checksum: $('include-checksum'),
-      altitude: $('altitude'), altitudeStep: $('altitude-step'),
+      altitude: $('altitude'),
       encodeBtn: $('encode-btn'), decodeBtn: $('decode-btn'),
       locateBtn: $('locate-btn'), locateFab: $('locate-fab'), clearBtn: $('clear-btn'),
       results: $('results'), error: $('error'),
@@ -1191,8 +1188,6 @@ class UIController {
     // Re-encode when the checksum toggle / altitude change so the phrase updates.
     this.el.checksum.addEventListener('change', () => { if (this.el.lat.value && this.el.lon.value) this.handleEncode(); });
     this.el.altitude.addEventListener('input', () => { if (this.mode === 'encode' && this.el.lat.value && this.el.lon.value) this.handleEncode(); });
-    this.el.altitudeStep.addEventListener('change', () => { if (this.mode === 'encode' && this.el.lat.value && this.el.lon.value) this.handleEncode(); });
-
     this.el.tabSaved.addEventListener('click', () => this.setMode('saved'));
 
     this.el.phrase.addEventListener('input', () => this.debouncedDecode());
@@ -1347,14 +1342,14 @@ class UIController {
     return v.trim().toLowerCase().replace(/\s+/g, '.').replace(/\.+/g, '.').replace(/^\.|\.$/g, '');
   }
 
-  // Parse a phrase that may carry altitude per draft-saywhere-geocoding-01:
-  //   a bare phrase, the spec "word.word.word[.checksum]:UNITS" form, a full
-  //   "urn:saywhere:LANG:...:UNITS" URN, or a shared URL/path (?alt= in metres).
-  // Returns { phrase, altitude } with altitude in metres (UNITS × step).
+  // Parse a phrase that may carry altitude per draft-saywhere-geocoding-02:
+  //   a bare phrase, the spec "word.word.word[.checksum]:METRES" form, a full
+  //   "urn:saywhere:LANG:...:METRES" URN, or a shared URL/path (?alt= in metres).
+  // Altitude is signed metres above the WGS-84 ellipsoid (RFC 5870).
+  // Returns { phrase, altitude } with altitude in metres.
   parsePhraseInput(raw) {
     let s = String(raw || '').trim();
     let altitude = null;
-    const step = this.getAltitudeStep();
     // URL query form: ?alt=<metres>
     const q = s.match(/[?&]alt=(-?\d+(?:\.\d+)?)/i);
     if (q) altitude = parseFloat(q[1]);
@@ -1362,17 +1357,18 @@ class UIController {
     const urn = s.match(/^urn:saywhere:[a-z]{2}:(.+)$/i);
     if (urn) s = urn[1];
     if (s.includes('/')) s = s.split('/').filter(Boolean).join('.'); // path → dotted
-    // Spec altitude: trailing ":<UNITS>" (unitless integer) → metres via step.
-    const u = s.match(/:(-?\d+)\s*$/);
-    if (u) { altitude = parseInt(u[1], 10) * step; s = s.replace(/:-?\d+\s*$/, ''); }
+    // Spec altitude: trailing ":<METRES>" (signed decimal metres).
+    const u = s.match(/:(-?\d+(?:\.\d+)?)\s*$/);
+    if (u) { altitude = parseFloat(u[1]); s = s.replace(/:-?\d+(?:\.\d+)?\s*$/, ''); }
     return { phrase: this.normalizePhrase(s), altitude };
   }
 
-  // Phrase carrying the current altitude as spec UNITS (word.word.word:UNITS).
+  // Phrase carrying the current altitude as spec metres (word.word.word:METRES).
+  // Up to two decimals, trailing zeros trimmed (canonical form, RFC 5870 metres).
   withAlt(phrase) {
     if (!this._altitude) return phrase;
-    const units = Math.round(this._altitude / this.getAltitudeStep());
-    return units ? `${phrase}:${units}` : phrase;
+    const m = Number(this._altitude.toFixed(2));
+    return m ? `${phrase}:${m}` : phrase;
   }
 
   // Forward-geocode an address via OpenStreetMap Nominatim, then encode it.
@@ -1488,7 +1484,7 @@ class UIController {
       const includeChecksum = this.el.checksum.checked;
       if (isNaN(lat) || isNaN(lon)) throw new Error('Enter a valid latitude and longitude.');
 
-      const result = this.encoder.encode(lat, lon, precision, altitude, this.getAltitudeStep(), includeChecksum);
+      const result = this.encoder.encode(lat, lon, precision, altitude, includeChecksum);
       this.renderEncode(result, precision);
 
       const decoded = this.decoder.decode(result.phrases[precision - 1], altitude);
@@ -1951,7 +1947,6 @@ class UIController {
     const v = parseFloat(this.el.altitude.value);
     return isNaN(v) || v === 0 ? null : v;
   }
-  getAltitudeStep() { return parseFloat(this.el.altitudeStep.value) || 3.0; }
 
   updatePrecisionLabel(precision) {
     this.el.precisionLabel.textContent = `${precision} word${precision > 1 ? 's' : ''} · ${PRECISION_LABELS[precision - 1]} · ${PRECISION_SIZES[precision - 1]}`;

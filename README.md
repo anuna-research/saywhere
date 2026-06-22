@@ -83,7 +83,7 @@ SayWhere uses **hierarchical word phrases** with variable precision:
 - **BIP-39 wordlist**: 2048 words from Bitcoin standard
 - **Parity checking**: Each word includes 1-bit error detection
 - **Optional checksum**: CRC-8 checksum to validate word phrases
-- **Optional altitude**: Numeric elevation in altitude steps of 3m
+- **Optional altitude**: Elevation in metres above the WGS-84 ellipsoid
 
 ### Core Principles
 
@@ -93,7 +93,7 @@ SayWhere uses **hierarchical word phrases** with variable precision:
   1. **Per-word LSB parity**: Each word contains built-in 1-bit parity for individual word validation
   2. **Optional terminal checksum**: 32-word vocabulary (colors/animals) for phrase-level validation
 - **Hand-calculable**: Terminal checksum can be computed without electronic devices for emergency field verification
-- **Optional altitude**: Unitless integer representing quantized elevation (e.g., `:20` = 20 units)
+- **Optional altitude**: Signed metres above the WGS-84 ellipsoid (e.g., `:60` = 60 m), per RFC 5870
 
 ### Encoding Pipeline
 
@@ -128,7 +128,7 @@ honey.auction.bitter.river      # ~19m building
 honey.auction.bitter.river.valley  # ~5m precise position
 ```
 
-See [draft-saywhere-geocoding-00](specs/ietf/draft-saywhere-geocoding-00.md) for complete IETF specification.
+See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) for complete IETF specification.
 
 ## 🛡️ Two-Layer Error Detection
 
@@ -146,135 +146,143 @@ An optional terminal checksum word from a distinct 32-word vocabulary provides p
 
 **32-Word Checksum Vocabulary:**
 ```
-Colors (0-15):  red, blue, green, yellow, orange, purple, pink, brown,
-                black, white, gray, silver, gold, bronze, cyan, magenta
+Colors (0-15):  jade, amber, khaki, teal, ruby, mint, azure, onyx,
+                saffron, white, gray, slate, pewter, lilac, fawn, beige
 
-Animals (16-31): cat, dog, fox, bear, lion, wolf, eagle, hawk,
-                 deer, fish, frog, snake, owl, crow, seal, whale
+Animals (16-31): bear, swan, emu, robin, jay, lark, moose, newt,
+                 otter, owl, quail, seal, gecko, puffin, toad, wren
 ```
+
+These 32 words are disjoint from every official BIP-39 wordlist under **both**
+exact match **and** the BIP-39 four-letter identity rule (no checksum word shares
+its first four letters with any location word), so a decoder can always tell a
+checksum word from a location word, in any supported language.
 
 **Example with checksum:**
 ```
-Location: "honey.auction.bitter"
-Checksum: "red"
-Full phrase: "honey.auction.bitter.red"
+Location: "grape.column.hip"
+Checksum: "toad"   (CRC-8 → index 30)
+Full phrase: "grape.column.hip.toad"
 ```
 
 **Checksum Algorithms:**
-1. **CRC-8 (PRIMARY)**: Near-perfect uniform distribution (chi-square = 18.85), 96.9% error detection
-2. **Simple Additive (FALLBACK)**: Hand-calculable for emergency scenarios without devices
+1. **CRC-8 (PRIMARY)**: near-uniform distribution, ~97% error detection (1-in-32 residual)
+2. **Simple Additive (FALLBACK)**: hand-calculable for emergency scenarios without devices
+
+A validator accepts **either** algorithm's word.
 
 **What it detects:**
-- Word substitution: "auction" → "action"
-- Word omission: "honey.auction.bitter" → "honey.bitter"
-- Word transposition: "honey.auction" → "auction.honey"
+- Word substitution: "column" → "color"
+- Word omission: "grape.column.hip" → "grape.hip"
+- Word transposition: "grape.column" → "column.grape"
 - Word addition: Unintended extra words
 
 **Detection rate**: ~97% (31/32 errors caught)
 
 ### Emergency Field Verification
 
-The simple additive checksum can be computed by hand in 2-3 minutes using a reference card:
+The simple additive checksum sums the letter values of **every letter in every
+location word**, modulo 32 — hand-calculable with a printed reference card:
 
 ```
-Example: "honey.auction.bitter"
-Step 1: Sum letter values (a=1, b=2, ..., z=26)
-        h(8) + a(1) + b(2) = 11
-Step 2: Sum word lengths
-        5 + 7 + 6 = 18
-Step 3: Count words = 3
-Step 4: Total = 11 + 18 + 3 = 32
-Step 5: Index = 32 % 32 = 0
-Result: CHECKSUM_32[0] = "red"
+Example: "grape.column.hip"
+Step 1: Letter values a=1, b=2, ..., z=26
+Step 2: Sum every letter of every word
+        grape  = 7+18+1+16+5      = 47
+        column = 3+15+12+21+13+14 = 78
+        hip    = 8+9+16           = 33
+Step 3: Total = 47 + 78 + 33      = 158
+Step 4: Index = 158 % 32          = 30
+Result: CHECKSUM_32[30] = "toad"
 ```
 
 This enables rescue operations to verify locations over radio without electronic devices.
 
 ## 🆕 3D Positioning
 
-**Unique feature**: Unlike traditional 2D geocoding systems, SayWhere supports vertical positioning with **unitless altitude values**!
+**Unique feature**: Unlike traditional 2D geocoding systems, SayWhere supports vertical positioning with an optional altitude value!
 
-### Unitless Design Philosophy
+### Metres above WGS-84
 
-Altitude is expressed as unitless integers representing quantized steps. The step size is a configuration parameter, not part of the phrase itself.
+Altitude is a signed value in **metres above the WGS-84 ellipsoid**, following
+the convention of the `geo:` URI scheme ([RFC 5870](https://www.rfc-editor.org/info/rfc5870))
+and GeoJSON ([RFC 7946](https://www.rfc-editor.org/info/rfc7946)). Using one
+universally understood unit keeps a SayWhere URN self-describing and
+deterministically resolvable — there are no hidden step sizes or unit
+configuration. Sub-metre precision is allowed with up to two decimals.
 
-**Why unitless?**
-- **Phrase brevity**: `.20` vs `.60m` or `.20meters`
-- **Simplicity**: Consistent with horizontal coordinate abstraction
-- **Flexibility**: Applications choose appropriate step sizes without breaking compatibility
-- **Voice-friendly**: Easier to say "twenty" than "twenty meters"
+| Use case | Application view | Wire value (metres) |
+|----------|------------------|---------------------|
+| Buildings | ~floor 20 | `:60` |
+| Drones | 60 m | `:60` |
+| Aircraft | ~FL060 | `:1829` |
+| Mining/Caves | -50 m | `:-50` |
 
-### Standard Step Configurations
-
-| Use Case | Step Size | Example Input | Encoded Units | Physical Altitude |
-|----------|-----------|---------------|---------------|-------------------|
-| Buildings | 3.0m | 60.0m | `:20` | 20th floor (~3m per floor) |
-| Drones | 1.0m | 60.0m | `:60` | 60 meters |
-| Aircraft | 100.0m | 6000.0m | `:60` | Flight level FL060 |
-| Mining/Caves | 5.0m | -50.0m | `:-10` | 50m underground |
+Applications that think in floors or flight levels convert at their boundary and
+present those units in their own UI; the value on the wire is always metres.
 
 ### Use Cases
 
-**Multi-Story Buildings** (3m steps):
+**Multi-Story Building:**
 ```
 Ground entrance:   grape.column.hip
-10th floor office: grape.column.hip:30
+~20th-floor office: grape.column.hip:60
 ```
 
-**Underground Structures** (3m steps):
+**Underground Structure:**
 ```
-Street level:    honey.auction.bitter.red
-Parking B2:      honey.auction.bitter.red:-2   (-6m)
-Subway platform: honey.auction.bitter.red:-10  (-30m)
-```
-
-**Drone/Emergency Operations** (1m steps):
-```
-Ground:             honey.auction.bitter.red
-Drone at 20m:       honey.auction.bitter.red:20
-Fire on 42nd floor: honey.auction.bitter.red:126  (42 floors × 3m)
+Street level:    grape.column.hip.toad
+Parking B2:       grape.column.hip.toad:-6
+Subway platform: grape.column.hip.toad:-30
 ```
 
-**Range limits:** -1000 to +10000 units (covers -30km to +30km with appropriate step sizes)
+**Drone / Emergency Operations:**
+```
+Ground:        grape.column.hip.toad
+Drone at 20 m: grape.column.hip.toad:20
+Sub-metre:     grape.column.hip.toad:20.5
+```
 
-See [draft-saywhere-geocoding-00](specs/ietf/draft-saywhere-geocoding-00.md) Section 11 for complete 3D specification.
+**Range limits:** -30000 to +30000 metres.
+
+See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) "Altitude Support" for the complete specification.
 
 ## 🔗 Canonical URN Format
 
 SayWhere defines a **standardized URN format** (RFC 8141 compliant) for interoperability:
 
 ```
-urn:saywhere:{language}:{word1}.{word2}.{word3}.{checksum}[:{altitude}]
+urn:saywhere:{language}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 ```
 
 ### Examples
 
-**Real URN examples** from IETF specification:
+**Real URN examples** from the IETF specification:
 
 ```
 # New York City - hierarchical (no checksum)
-urn:saywhere:en:honey
-urn:saywhere:en:honey.auction
-urn:saywhere:en:honey.auction.bitter
+urn:saywhere:en:grape
+urn:saywhere:en:grape.column
+urn:saywhere:en:grape.column.hip
 
 # New York City - with terminal checksum
-urn:saywhere:en:honey.auction.bitter.red
+urn:saywhere:en:grape.column.hip.toad
 
-# New York City - with altitude (20th floor, 60m @ 3m steps)
-urn:saywhere:en:honey.auction.bitter.red:20
+# With altitude: 60 metres above the WGS-84 ellipsoid
+urn:saywhere:en:grape.column.hip.toad:60
 
-# Underground parking (basement level 2, -6m @ 3m steps)
-urn:saywhere:en:honey.auction.bitter.red:-2
+# Underground: 30 metres below
+urn:saywhere:en:grape.column.hip.toad:-30
 
 # London (from IETF test vectors)
-urn:saywhere:en:shuffle.cool.pause.wrist
+urn:saywhere:en:kit.puzzle.marine.grit
 
 # Equator/Prime Meridian (0°, 0°)
-urn:saywhere:en:stairs.abandon.abandon
+urn:saywhere:en:divert.zone.zone
 
-# Multilingual examples
-urn:saywhere:es:manzana.montana.atardecer.rojo    # Spanish
-urn:saywhere:fr:pomme.montagne.coucher.rouge:15   # French with altitude
+# Multilingual examples (checksum vocabulary is language-independent)
+urn:saywhere:es:manzana.montana.atardecer        # Spanish
+urn:saywhere:fr:pomme.montagne.coucher:15        # French with altitude (15 m)
 ```
 
 ### Use Cases
@@ -346,8 +354,8 @@ All documentation follows the **Specification-Driven Development (SDD)** methodo
 
 ### Official Specifications
 
-- **[IETF Draft Specification](specs/ietf/draft-saywhere-geocoding-00.md)** - ⭐ **Primary specification for implementers**
-  - **IETF Internet Draft**: https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt
+- **[IETF Draft Specification](specs/ietf/draft-saywhere-geocoding-02.md)** - ⭐ **Primary specification for implementers**
+  - **IETF Internet Draft**: https://datatracker.ietf.org/doc/draft-saywhere-geocoding/
   - Complete algorithm details with pseudocode
   - Test vectors and reference implementations
   - Security considerations and IANA considerations
@@ -381,7 +389,7 @@ All documentation follows the **Specification-Driven Development (SDD)** methodo
 - ✅ BIP-39 wordlist integration (2,048 words)
 - ✅ Geohash-based spatial indexing
 - ✅ Per-word LSB parity checking
-- ✅ 3D positioning with unitless altitude
+- ✅ 3D positioning (altitude in metres above WGS-84)
 - ✅ Comprehensive test suite (123 tests)
 - ✅ IETF draft specification with test vectors
 
@@ -390,7 +398,7 @@ All documentation follows the **Specification-Driven Development (SDD)** methodo
 - 🚧 Checksum auto-detection during decode
 - 🚧 Hand-calculation reference card for emergency scenarios
 
-See [draft-saywhere-geocoding-00](specs/ietf/draft-saywhere-geocoding-00.md) for complete specification.
+See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) for complete specification.
 
 ## 🔒 Privacy & Security
 - **No Data Storage**: Coordinates processed on-the-fly, not stored
@@ -432,7 +440,7 @@ Implementations depend on wordlist consistency:
 
 A compromised wordlist could enable attacks where locations are systematically mistranslated.
 
-See [draft-saywhere-geocoding-00 Section 10](specs/ietf/draft-saywhere-geocoding-00.md#security-considerations) for complete security considerations.
+See [draft-saywhere-geocoding-02 Security Considerations](specs/ietf/draft-saywhere-geocoding-02.md#security-considerations) for complete security considerations.
 
 ## 🌐 Precision Levels
 
@@ -541,7 +549,7 @@ See [URN_TEST_SUMMARY.md](URN_TEST_SUMMARY.md) for detailed test coverage includ
 - ✅ BIP-39 wordlist integration (2,048 words)
 - ✅ Geohash-based spatial indexing
 - ✅ Per-word LSB parity checking
-- ✅ 3D positioning with unitless altitude
+- ✅ 3D positioning (altitude in metres above WGS-84)
 - ✅ IETF draft specification
 - ✅ Comprehensive test suite (123 tests)
 
@@ -624,4 +632,4 @@ Special thanks to the open-source community for feedback and testing of the SayW
 
 **Created**: 2025-10-10 | **Updated**: 2025-10-12 | **Version**: 1.0.0-alpha | **Tests**: 123/123 passing
 
-**Specification**: [draft-saywhere-geocoding-00](https://www.ietf.org/archive/id/draft-saywhere-geocoding-00.txt)
+**Specification**: [draft-saywhere-geocoding](https://datatracker.ietf.org/doc/draft-saywhere-geocoding/)
