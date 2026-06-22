@@ -1,5 +1,7 @@
-# Always fetch fresh app code — avoids the browser's back-forward cache
-# serving stale HTML/JS after a deploy. (Map tiles are cached separately via
-# the Cache Storage API and are cross-origin, so this doesn't affect offline.)
+# Revalidate on every load so a new deploy is picked up immediately (304 when
+# unchanged), while staying eligible for the back/forward cache. "no-store"
+# would force a fresh fetch but BLOCKS bfcache; "no-cache" revalidates yet keeps
+# the page bfcache-eligible. (Map tiles are cached separately via the Cache
+# Storage API and are cross-origin, so this doesn't affect offline.)
 /*
-  Cache-Control: no-store
+  Cache-Control: no-cache
