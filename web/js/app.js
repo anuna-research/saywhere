@@ -889,9 +889,7 @@ class UIController {
       this.setMode('encode');
       this.el.lat.value = lat.toFixed(6);
       this.el.lon.value = lon.toFixed(6);
-      this.handleEncode(true); // fly in for context
-      // Words now show in the peek bar, so keep the map prominent.
-      this.sheet.reflow();
+      this.handleEncode(true); // fly in + collapse the sheet so the map stays prominent
     });
 
     // QR overlay controls (the overlay is a single shared element).
@@ -1418,7 +1416,6 @@ class UIController {
       this.el.lat.value = coord.lat.toFixed(6);
       this.el.lon.value = coord.lon.toFixed(6);
       this.handleEncode(true);
-      if (this.sheet) this.sheet.expand();
       return;
     }
 
@@ -1430,7 +1427,6 @@ class UIController {
       this.setMode('decode');
       this.el.phrase.value = altitude != null ? `${phrase}:${altitude}` : phrase;
       this.handleDecode(true);
-      if (this.sheet) this.sheet.expand();
       return;
     }
 
@@ -1445,7 +1441,6 @@ class UIController {
       this.el.lat.value = (+hit.lat).toFixed(6);
       this.el.lon.value = (+hit.lon).toFixed(6);
       this.handleEncode(true);
-      if (this.sheet) this.sheet.expand();
       if (hit.display_name) this.toast(hit.display_name.split(',').slice(0, 2).join(',').trim());
     };
 
@@ -1595,6 +1590,9 @@ class UIController {
         ? result.phrasesWithChecksum[precision - 1]
         : result.phrases[precision - 1];
       this.router.navigateToPhrase(target, altitude, true);
+      // A committed action (button/Enter/search/locate/map-click) → minimise the
+      // sheet so the map + pin show. Live edits (slider, toggles) pass fly=false.
+      if (fly && this.sheet) this.sheet.collapse();
     } catch (e) {
       this.showError(e.message);
     }
@@ -1631,6 +1629,9 @@ class UIController {
       this._lastWords = newWords;
       this.setTarget(result.coordinates.latitude, result.coordinates.longitude);
       this.router.navigateToPhrase(phrase, altitude, true);
+      // Committed decode (button/Enter/paste/open-saved/search) → minimise the
+      // sheet so the decoded pin shows. Live typing decodes with fly=false.
+      if (fly && this.sheet) this.sheet.collapse();
     } catch (e) {
       this.el.results.innerHTML = '';
       this.stopDirections();
@@ -1744,8 +1745,7 @@ class UIController {
         this.setMode('encode');
         this.el.lat.value = pos.coords.latitude.toFixed(6);
         this.el.lon.value = pos.coords.longitude.toFixed(6);
-        this.handleEncode(true);
-        this.sheet && this.sheet.expand();
+        this.handleEncode(true); // collapses the sheet so the located pin shows
         fab.classList.remove('loading');
         this.el.locateBtn.disabled = false;
       },
