@@ -330,6 +330,9 @@
     .suggest li:hover, .suggest li:active { background: var(--bg-3); }
     .suggest .sg-label { font-weight: 600; font-size: .88rem; color: var(--text); }
     .suggest .sg-phrase { display: block; font-family: var(--mono); font-size: .76rem; color: var(--text-2); margin-top: 2px; word-break: break-word; }
+    .suggest .sg-head { padding: 7px 12px; font-size: .74rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); background: var(--bg-3); cursor: default; }
+    .suggest .sg-head:hover { background: var(--bg-3); }
+    .suggest li.sg-word { font-family: var(--mono); font-size: .9rem; color: var(--text); }
 
     input[type="range"] {
       width: 100%; margin: 10px 0 2px;
@@ -642,6 +645,7 @@
           <input type="text" id="phrase" placeholder="grape.column.hip" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
           <small>Words separated by dots, e.g. <code>grape.column.hip</code></small>
         </label>
+        <ul id="phrase-suggest" class="suggest" hidden></ul>
         <div class="btn-row">
           <button type="button" id="decode-btn" class="primary">Decode</button>
           <button type="button" id="clear-btn" class="secondary">Clear</button>

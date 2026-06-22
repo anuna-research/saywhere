@@ -731,7 +731,7 @@ class BottomSheet {
     this.el = el;
     this.handle = el.querySelector('.sheet-grabber');
     this.peek = el.querySelector('.sheet-peek');
-    this.state = 'peek'; // peek | half | full
+    this.state = 'peek'; // peek | full (no intermediate "half" — it confused users)
     this.dragging = false;
     this.moved = false;
     this.startY = 0;
@@ -751,10 +751,8 @@ class BottomSheet {
   }
 
   snapTranslate(state) {
-    const h = window.innerHeight;
     const sheetH = this.el.offsetHeight; // == 92vh
     if (state === 'full') return 0;
-    if (state === 'half') return Math.max(0, sheetH - Math.round(h * 0.55));
     return Math.max(0, sheetH - this.peekVisible()); // peek: reveal grabber + words
   }
 
@@ -774,13 +772,13 @@ class BottomSheet {
   // Re-apply the current resting position (e.g. after the peek bar's height changes).
   reflow() { if (this.isMobile()) this.apply(this.state, true); }
 
-  expand() { if (this.isMobile() && this.state === 'peek') this.apply('half'); }
+  expand() { if (this.isMobile() && this.state === 'peek') this.apply('full'); }
   collapse() { if (this.isMobile()) this.apply('peek'); }
-  toggle() { if (this.isMobile()) this.apply(this.state === 'peek' ? 'half' : 'peek'); }
-  nextState() { return ({ peek: 'half', half: 'full', full: 'peek' })[this.state] || 'half'; }
+  toggle() { if (this.isMobile()) this.apply(this.state === 'peek' ? 'full' : 'peek'); }
+  nextState() { return this.state === 'peek' ? 'full' : 'peek'; }
 
   snapNearest(t) {
-    return [['full', this.snapTranslate('full')], ['half', this.snapTranslate('half')], ['peek', this.snapTranslate('peek')]]
+    return [['full', this.snapTranslate('full')], ['peek', this.snapTranslate('peek')]]
       .sort((a, b) => Math.abs(a[1] - t) - Math.abs(b[1] - t))[0][0];
   }
 
@@ -817,8 +815,8 @@ class BottomSheet {
       if (!this.moved) { this.apply(this.nextState()); return; } // tap = cycle, no double-jump
       const t = this.currentTranslate();
       let target;
-      if (this.velocity > FLICK) target = t > this.snapTranslate('half') ? 'peek' : 'half';
-      else if (this.velocity < -FLICK) target = t < this.snapTranslate('half') ? 'full' : 'half';
+      if (this.velocity > FLICK) target = 'peek';       // flick down → close
+      else if (this.velocity < -FLICK) target = 'full'; // flick up → open
       else target = this.snapNearest(t);
       this.apply(target);
     };
@@ -834,6 +832,25 @@ class BottomSheet {
 
     window.addEventListener('resize', () => this.apply(this.state, false));
   }
+}
+
+// Levenshtein edit distance, with early-out once it exceeds `max` (for "did
+// you mean" suggestions over the wordlist).
+function editDistance(a, b, max = 2) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
 }
 
 /* ============================================================
@@ -897,7 +914,7 @@ class UIController {
     this.el = {
       sheet: $('sheet'),
       lat: $('latitude'), lon: $('longitude'),
-      phrase: $('phrase'),
+      phrase: $('phrase'), phraseSuggest: $('phrase-suggest'),
       precision: $('precision'), precisionLabel: $('precision-label'),
       checksum: $('include-checksum'),
       altitude: $('altitude'),
@@ -1193,6 +1210,7 @@ class UIController {
 
     this.el.phrase.addEventListener('input', () => this.debouncedDecode());
     this.el.phrase.addEventListener('paste', () => setTimeout(() => this.handleDecode(true), 50));
+    this.attachPhraseTypeahead();
 
     // Route tab
     this.el.tabRoute.addEventListener('click', () => this.setMode('route'));
@@ -1450,6 +1468,55 @@ class UIController {
       // mousedown fires before the input's blur, so the pick isn't lost.
       listEl.querySelectorAll('li').forEach((li) => li.addEventListener('mousedown', (e) => {
         e.preventDefault(); hide(); onPick(li.dataset.phrase);
+      }));
+      listEl.hidden = false;
+    };
+    input.addEventListener('input', render);
+    input.addEventListener('focus', render);
+    input.addEventListener('blur', () => setTimeout(hide, 150));
+  }
+
+  // Words that actually decode: BIP-39 words with valid LSB parity (the real
+  // location-word set, ~1024) plus the 32 terminal-checksum words.
+  decodableWords() {
+    if (!this._decodable) {
+      const pool = [];
+      this.wordlist.words.forEach((w, i) => { if (validateWordParity(i)) pool.push(w); });
+      this._decodable = pool.concat(CHECKSUM_32);
+    }
+    return this._decodable;
+  }
+
+  // Typeahead for the phrase field: completes the word currently being typed
+  // (prefix match), and when nothing matches offers "Did you mean?" (closest
+  // words by edit distance). Suggestions are drawn from decodableWords() so
+  // every pick yields a phrase that actually decodes.
+  attachPhraseTypeahead() {
+    const input = this.el.phrase, listEl = this.el.phraseSuggest;
+    if (!input || !listEl) return;
+    const hide = () => { listEl.hidden = true; listEl.innerHTML = ''; };
+    const render = () => {
+      const segs = input.value.toLowerCase().split(/[.\s]+/);
+      const cur = segs[segs.length - 1];
+      if (!cur) { hide(); return; }
+      const pool = this.decodableWords();
+      let head = '';
+      let words = pool.filter((w) => w.startsWith(cur) && w !== cur).slice(0, 6);
+      if (!words.length) {
+        // Already a valid word (or too short) → nothing to suggest.
+        if (cur.length < 2 || pool.includes(cur)) { hide(); return; }
+        words = pool.map((w) => [w, editDistance(cur, w)])
+          .filter(([, d]) => d <= 2).sort((a, b) => a[1] - b[1]).slice(0, 5).map((x) => x[0]);
+        if (!words.length) { hide(); return; }
+        head = `<li class="sg-head">Did you mean?</li>`;
+      }
+      listEl.innerHTML = head + words.map((w) => `<li class="sg-word" data-word="${w}">${w}</li>`).join('');
+      listEl.querySelectorAll('li.sg-word').forEach((li) => li.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        input.value = [...segs.slice(0, -1), li.dataset.word].join('.');
+        hide();
+        input.focus();
+        this.handleDecode(true);
       }));
       listEl.hidden = false;
     };
