@@ -400,7 +400,7 @@ function createTileLayer(L) {
   // OSM renders no real detail past z18 — z19 is the same data scaled. Cap the
   // native zoom at 18 and let Leaflet upscale to 19, so we never fetch (or need
   // to cache) the redundant z19 tiles. ~4x fewer tiles for the same picture.
-  const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true, noWrap: true };
+  const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true };
   if (!OFFLINE_OK) {
     // Prioritise tiles (the LCP element) and never lazy-load them.
     const Eager = L.TileLayer.extend({
@@ -491,10 +491,18 @@ class MapController {
     this.map = L.map(this.containerId, {
       zoomControl: false,
       attributionControl: false,
-      minZoom: 2,
-      maxBounds: [[-90, -180], [90, 180]], // one world only — no infinite repeat
-      maxBoundsViscosity: 1.0,             // solid edges; can't drag past
+      // Google-style: the world repeats east-west, but is locked north-south so
+      // you can't over-scroll past the poles. A wide (finite) longitude bound is
+      // effectively no horizontal limit; finite avoids a NaN centre.
+      maxBounds: [[-85.0511, -1e6], [85.0511, 1e6]],
+      maxBoundsViscosity: 1.0,
     }).setView([20, 0], 2);
+    // Never zoom out past the world filling the viewport height, so the map
+    // always uses the full screen height (no grey letterboxing). Re-fit on
+    // resize / rotation.
+    const fitMinZoom = () => this.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(this.map.getSize().y / 256))));
+    fitMinZoom();
+    this.map.on('resize', fitMinZoom);
     L.control.zoom({ position: 'topright' }).addTo(this.map);
     L.control.attribution({ position: 'bottomright', prefix: false }).addTo(this.map);
     createTileLayer(L).addTo(this.map);

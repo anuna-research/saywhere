@@ -1,12 +1,10 @@
-# Revalidate on every load so a new deploy (including the inline CSS in
-# index.html) is picked up immediately, while staying bfcache-eligible. "no-store"
-# blocks bfcache; "no-cache" revalidates yet keeps the page eligible.
-#
-# Note: Cloudflare _headers COMBINES overlapping rules, so a longer cache on
-# /data or /js/qrcode.js would inherit this "no-cache" too (no-cache then wins,
-# defeating it). SPA deep-routes serve index.html and must stay fresh, so the
-# broad /* rule is required. With ETag, revalidation returns 304 (no body
-# re-download), so the byte cost of no-cache is ~0 -- only a round-trip. A proper
-# long-cache fix needs content-hashed asset filenames (a build step).
+# /js is safe to cache forever: app.<hash>.js is content-hashed (a new deploy is
+# a new filename) and qrcode.js is a stable vendored library.
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Everything else (the no-cache HTML shell + SPA deep-routes + the wordlist):
+# revalidate every load so a deploy is picked up immediately, while staying
+# bfcache-eligible ("no-store" would block bfcache; "no-cache" does not).
 /*
   Cache-Control: no-cache
