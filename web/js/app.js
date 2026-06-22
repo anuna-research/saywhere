@@ -488,24 +488,27 @@ class MapController {
 
   async init() {
     const L = await loadLeaflet();
+    // Lowest zoom at which the world still fills the given height (so the map
+    // uses the full screen height with no grey letterboxing).
+    const fitZoom = (h) => Math.max(1, Math.ceil(Math.log2((h || 256) / 256)));
     this.map = L.map(this.containerId, {
       zoomControl: false,
       attributionControl: false,
+      // Set minZoom as a creation option (NOT via setMinZoom afterwards): a
+      // post-creation setMinZoom triggers a zoom animation that races with and
+      // drops the initial decode's fitBounds, leaving phrase links zoomed out.
+      minZoom: fitZoom(window.innerHeight),
       // Google-style: the world repeats east-west, but is locked north-south so
       // you can't over-scroll past the poles. A wide (finite) longitude bound is
       // effectively no horizontal limit; finite avoids a NaN centre.
       maxBounds: [[-85.0511, -1e6], [85.0511, 1e6]],
       maxBoundsViscosity: 1.0,
-      // Keep the pin / cell box / route visible as you pan across world copies:
-      // Leaflet snaps back to the canonical world so overlays don't disappear.
+      // Keep the pin / cell box / route visible as you pan across world copies.
       worldCopyJump: true,
     }).setView([20, 0], 2);
-    // Never zoom out past the world filling the viewport height, so the map
-    // always uses the full screen height (no grey letterboxing). Re-fit on
-    // resize / rotation.
-    const fitMinZoom = () => this.map.setMinZoom(Math.max(1, Math.ceil(Math.log2(this.map.getSize().y / 256))));
-    fitMinZoom();
-    this.map.on('resize', fitMinZoom);
+    // Re-fit the min zoom to the height on resize / rotation (post-load, so it
+    // won't interfere with the initial framing).
+    this.map.on('resize', () => this.map.setMinZoom(fitZoom(this.map.getSize().y)));
     L.control.zoom({ position: 'topright' }).addTo(this.map);
     L.control.attribution({ position: 'bottomright', prefix: false }).addTo(this.map);
     createTileLayer(L).addTo(this.map);
