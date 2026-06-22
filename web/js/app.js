@@ -401,7 +401,18 @@ function createTileLayer(L) {
   // native zoom at 18 and let Leaflet upscale to 19, so we never fetch (or need
   // to cache) the redundant z19 tiles. ~4x fewer tiles for the same picture.
   const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true };
-  if (!OFFLINE_OK) return L.tileLayer(TILE_URL, base);
+  if (!OFFLINE_OK) {
+    // Prioritise tiles (the LCP element) and never lazy-load them.
+    const Eager = L.TileLayer.extend({
+      createTile(coords, done) {
+        const img = L.TileLayer.prototype.createTile.call(this, coords, done);
+        img.fetchPriority = 'high';
+        img.loading = 'eager';
+        return img;
+      },
+    });
+    return new Eager(TILE_URL, base);
+  }
 
   let cacheP = null;
   const openCache = () => (cacheP || (cacheP = caches.open(TILE_CACHE)));
@@ -410,13 +421,15 @@ function createTileLayer(L) {
     createTile(coords, done) {
       const img = document.createElement('img');
       img.alt = '';
+      img.fetchPriority = 'high';  // LCP is a map tile — prioritise it
+      img.loading = 'eager';       // never lazy-load tiles (hurts LCP)
       const url = this.getTileUrl(coords);
       (async () => {
         try {
           const cache = await openCache();
           let resp = await cache.match(url);
           if (!resp) {
-            resp = await fetch(url, { mode: 'cors' });
+            resp = await fetch(url, { mode: 'cors', priority: 'high' });
             if (resp && resp.ok) cache.put(url, resp.clone()).catch(() => {});
           }
           if (resp && resp.ok) {
