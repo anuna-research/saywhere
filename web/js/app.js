@@ -504,7 +504,14 @@ class MapController {
       iconAnchor: [14, 40],
     });
 
-    this.map.on('click', (e) => { if (this.clickCallback) this.clickCallback(e.latlng.lat, e.latlng.lng); });
+    this.map.on('click', (e) => {
+      if (!this.clickCallback) return;
+      // When zoomed out the world repeats, so Leaflet can report a longitude
+      // outside [-180,180] (e.g. -323). wrap() normalises it; clamp latitude for
+      // clicks in the grey void above/below the map.
+      const ll = e.latlng.wrap();
+      this.clickCallback(Math.max(-90, Math.min(90, ll.lat)), ll.lng);
+    });
 
     document.body.classList.add('map-ready');
     if (this.pending) { const p = this.pending; this.pending = null; this.setLocation(p.lat, p.lon, p.bounds, p.zoom); }
