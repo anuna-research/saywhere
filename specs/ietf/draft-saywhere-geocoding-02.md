@@ -72,6 +72,30 @@ informative:
       BCP: 188
     target: https://www.rfc-editor.org/info/rfc7258
 
+  RFC5870:
+    title: "A Uniform Resource Identifier for Geographic Locations ('geo' URI)"
+    author:
+      - name: A. Mayrhofer
+      - name: C. Spanring
+    date: 2010-06
+    seriesinfo:
+      RFC: 5870
+    target: https://www.rfc-editor.org/info/rfc5870
+
+  RFC7946:
+    title: "The GeoJSON Format"
+    author:
+      - name: H. Butler
+      - name: M. Daly
+      - name: A. Doyle
+      - name: S. Gillies
+      - name: S. Hagen
+      - name: T. Schaub
+    date: 2016-08
+    seriesinfo:
+      RFC: 7946
+    target: https://www.rfc-editor.org/info/rfc7946
+
   RFC8126:
     title: "Guidelines for Writing an IANA Considerations Section in RFCs"
     author:
@@ -150,8 +174,8 @@ Location Words:
 Checksum Word:
 : Optional terminal validation word from a distinct 32-word vocabulary for phrase-level error detection
 
-Altitude Units:
-: Optional numeric component for vertical position
+Altitude:
+: Optional vertical position, in metres above the WGS-84 ellipsoid ({{RFC5870}})
 
 Wordlist:
 : An ordered array of words used for encoding/decoding (BIP-39 standard)
@@ -384,8 +408,8 @@ max_precision: int   # 1-6 words (default: 3)
 wordlist:     array  # Array of 2,048 words (BIP-39)
 
 # Note: altitude is NOT encoded into the word phrase. It is carried as
-# a separate OPTIONAL field of the URN form (Section "URN Format") and
-# quantized per Section "Altitude Support".
+# a separate OPTIONAL field of the URN form (Section "URN Format"),
+# in metres by default; see Section "Altitude Support".
 ~~~~
 
 ### Algorithm Steps
@@ -1104,48 +1128,64 @@ Response: "Please repeat location, checksum error detected"
 
 # Altitude Support {#altitude-support}
 
-## Design Philosophy
+## Representation
 
-SayWhere altitude components are expressed as unitless integers representing quantized steps. The step size is a configuration parameter, not part of the phrase itself.
+The OPTIONAL altitude component records vertical position carried in the URN
+form (it is NOT encoded into the word phrase). It is expressed in **metres above
+the WGS-84 ellipsoid**, following the convention of the `geo` URI scheme
+{{RFC5870}} and GeoJSON {{RFC7946}}, both of which fix altitude to metres on the
+WGS-84 datum. Using a single, universally understood unit keeps a SayWhere URN
+self-describing and deterministically resolvable, and keeps it consistent with
+the `geo:` URIs SayWhere applications already emit.
 
-**Rationale:** Unitless values maintain:
-
-- **Phrase brevity:** ".20" vs ".60m" or ".20meters"
-- **Simplicity:** Consistent with horizontal coordinate abstraction
-- **Flexibility:** Applications can choose appropriate step sizes without breaking compatibility
-- **Voice-friendly:** Easier to communicate "twenty" than "twenty meters"
-
-## Quantization
-
-Altitude MUST be quantized to fixed-step increments:
+The value is a signed decimal number with an OPTIONAL fractional part of up to
+two digits for sub-metre precision:
 
 ~~~~
-altitude_step = 3.0  # meters (configuration parameter, not in phrase)
-altitude_units = ROUND(altitude_meters / altitude_step)
+urn:saywhere:en:grape.column.hip.toad:60      # 60 m above the ellipsoid
+urn:saywhere:en:grape.column.hip.toad:60.5    # 60.5 m
+urn:saywhere:en:grape.column.hip.toad:-15     # 15 m below
 ~~~~
 
-Standard step configurations:
+This document deliberately defines no alternative altitude units. The geo
+ecosystem ({{RFC5870}}, {{RFC7946}}) standardised on metres precisely to avoid
+the ambiguity and lossy conversions that a multi-unit identifier would
+introduce; SayWhere follows that choice. Applications needing other units (e.g.
+feet or flight levels for aviation) convert at their boundary and present them in
+their own UI, but the value on the wire is always metres.
 
-| Use Case | Step Size | Example Input | Encoded Units | Notes |
-|----------|-----------|---------------|---------------|-------|
-| Buildings | 3.0m | 60.0m | .20 | Typical floor height |
-| Drones | 1.0m | 60.0m | .60 | Precise vertical control |
-| Aircraft | 100.0m | 6000.0m | .60 | Flight levels (FL060) |
-| Mining/Caves | 5.0m | -50.0m | .-10 | Underground operations |
-{: #altitude-steps title="Altitude Step Configurations"}
+## Vertical Datum
 
-## Range Limits
+Altitude is height above the **WGS-84 ellipsoid**, consistent with the GPS and
+geohash horizontal frame and with {{RFC5870}}. Applications that operate in
+mean-sea-level / geoid heights MUST convert to and from ellipsoidal height at
+their boundary; the value on the wire is always ellipsoidal height.
 
-These limits are expressed in quantized **units** (the value carried in the URN),
-not meters. The meters-domain input range an implementation accepts before
-quantization is separate and application-defined (the reference implementation
-validates raw altitude input to [-30000, 30000] meters). With a 3.0 m step, the
-unit range below spans -3000 m to +30000 m.
+## Range
 
-~~~~
-MIN_ALTITUDE_UNITS = -1000  # Lowest representable value (units)
-MAX_ALTITUDE_UNITS = 10000  # Highest representable value (units)
-~~~~
+The altitude value MUST lie within [-30000, +30000] metres (matching the input
+validation in the reference implementation). Values outside this range MUST be
+rejected.
+
+## Canonical Form
+
+A metre value is written without a leading "+" and without a trailing ".0"; an
+all-zero altitude SHOULD be omitted rather than written as `:0`.
+
+## Application Quantization (non-normative)
+
+Applications MAY quantize altitude for their own display or storage — a building
+app to floor heights, an aircraft app to flight levels — but such rounding is an
+application concern applied to the metre value and is NOT baked into the
+identifier:
+
+| Use case      | Application view | Wire value (metres) |
+|---------------|------------------|---------------------|
+| Buildings     | ~floor 20        | `:60`               |
+| Drones        | 60 m             | `:60`               |
+| Aircraft      | ~FL060           | `:1829`             |
+| Mining/caves  | -50 m            | `:-50`              |
+{: #altitude-steps title="Application Quantization Examples (non-normative)"}
 
 # URN Format {#urn-format}
 
@@ -1167,7 +1207,9 @@ urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
   REQUIRED for those.
 - `{word1}.{word2}.…` - One to six BIP-39 location words
 - `{checksum}` - OPTIONAL terminal checksum word (from the 32-word vocabulary)
-- `{altitude}` - OPTIONAL signed integer altitude units (unitless)
+- `{altitude}` - OPTIONAL signed altitude in metres above the WGS-84 ellipsoid
+  (with an OPTIONAL two-digit fraction), per {{RFC5870}}. See
+  {{altitude-support}}.
 
 The terminal checksum, when present, MUST be from the 32-word checksum
 vocabulary, which is disjoint from the location wordlist. This is what lets a
@@ -1183,16 +1225,19 @@ urn:saywhere:en:grape.column.hip
 # With terminal checksum
 urn:saywhere:en:grape.column.hip.toad
 
-# With altitude: 20 units (= 60m with 3.0m steps)
-urn:saywhere:en:grape.column.hip.toad:20
+# With altitude: 60 metres above the WGS-84 ellipsoid
+urn:saywhere:en:grape.column.hip.toad:60
 
-# Underground: -5 units (= -15m with 3.0m steps)
-urn:saywhere:en:grape.column.hip.toad:-5
+# Sub-metre precision: 60.5 metres
+urn:saywhere:en:grape.column.hip.toad:60.5
+
+# Underground: 15 metres below the ellipsoid
+urn:saywhere:en:grape.column.hip.toad:-15
 
 # Spanish location words (no checksum)
 urn:saywhere:es:manzana.montana.atardecer
 
-# French location words (no checksum) with altitude 15
+# French location words (no checksum) with altitude 15 m
 urn:saywhere:fr:pomme.montagne.coucher:15
 ~~~~
 
@@ -1216,8 +1261,9 @@ phrase       = location *5( "." location ) [ "." checksum ]
 location     = 3*8lower            ; a BIP-39 word
 checksum     = 3*8lower            ; a terminal checksum word
 
-; altitude: unitless integer, semantic range -1000 to 10000
-altitude     = [ "-" ] 1*5DIGIT
+; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
+; Value MUST be within [-30000, 30000].
+altitude     = [ "-" ] 1*5DIGIT [ "." 1*2DIGIT ]
 
 lower        = %x61-7A             ; lowercase a-z
 DIGIT        = %x30-39             ; 0-9
@@ -1228,10 +1274,10 @@ syntactically (both are 3-8 lowercase letters). The distinction is **semantic**:
 a `checksum` is a member of the 32-word checksum vocabulary, which is disjoint
 from every supported BIP-39 wordlist. A parser therefore treats a trailing word
 as the terminal checksum if and only if it belongs to that vocabulary. The
-`altitude` production admits up to five digits so that the maximum value
-(10000, per {{altitude-support}}) is representable; values outside the semantic
-range [-1000, 10000] MUST be rejected. URN comparison is case-insensitive per
-the IANA registration; the canonical form is lowercase.
+`altitude` value is signed metres above the WGS-84 ellipsoid (see
+{{altitude-support}}) and MUST be within [-30000, 30000]; values outside that
+range MUST be rejected. URN comparison is case-insensitive per the IANA
+registration; the canonical form is lowercase.
 
 # Security Considerations {#security-considerations}
 
@@ -1370,6 +1416,9 @@ Validation mechanism:
 Scope:
 : Global
 
+This document defines no other IANA registries. In particular, altitude uses
+metres on the WGS-84 datum per {{RFC5870}}, so no units registry is required.
+
 # Implementation Guidance
 
 ## Performance Optimization
@@ -1401,7 +1450,7 @@ Implementations MUST pass:
 4. Terminal checksum validation tests (detection and validation)
 5. Error handling tests (both parity and checksum errors)
 6. Boundary condition tests (poles, dateline, altitude extremes)
-7. Altitude quantization tests (different step sizes)
+7. Altitude round-trip tests (metres, including sub-metre and negative values)
 8. Checksum error detection tests (substitution, omission, transposition)
 
 ## Reference Implementation

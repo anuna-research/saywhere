@@ -128,18 +128,20 @@ Internet-Draft             SayWhere Geocoding                  June 2026
        9.1.1.  Field Verification (manual additive checksum) . . . .  28
        9.1.2.  Use Cases . . . . . . . . . . . . . . . . . . . . . .  29
    10. Altitude Support  . . . . . . . . . . . . . . . . . . . . . .  29
-     10.1.  Design Philosophy  . . . . . . . . . . . . . . . . . . .  29
-     10.2.  Quantization . . . . . . . . . . . . . . . . . . . . . .  29
-     10.3.  Range Limits . . . . . . . . . . . . . . . . . . . . . .  30
+     10.1.  Representation . . . . . . . . . . . . . . . . . . . . .  29
+     10.2.  Vertical Datum . . . . . . . . . . . . . . . . . . . . .  30
+     10.3.  Range  . . . . . . . . . . . . . . . . . . . . . . . . .  30
+     10.4.  Canonical Form . . . . . . . . . . . . . . . . . . . . .  30
+     10.5.  Application Quantization (non-normative) . . . . . . . .  30
    11. URN Format  . . . . . . . . . . . . . . . . . . . . . . . . .  30
      11.1.  Specification  . . . . . . . . . . . . . . . . . . . . .  30
-     11.2.  Components . . . . . . . . . . . . . . . . . . . . . . .  30
+     11.2.  Components . . . . . . . . . . . . . . . . . . . . . . .  31
      11.3.  Examples . . . . . . . . . . . . . . . . . . . . . . . .  31
-     11.4.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  31
+     11.4.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  32
    12. Security Considerations . . . . . . . . . . . . . . . . . . .  32
      12.1.  Privacy and Location Disclosure  . . . . . . . . . . . .  32
      12.2.  Checksums Are Not Security . . . . . . . . . . . . . . .  33
-     12.3.  Wordlist Integrity . . . . . . . . . . . . . . . . . . .  33
+     12.3.  Wordlist Integrity . . . . . . . . . . . . . . . . . . .  34
      12.4.  Resource Exhaustion  . . . . . . . . . . . . . . . . . .  34
      12.5.  Intellectual Property Considerations . . . . . . . . . .  34
    13. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  35
@@ -149,19 +151,17 @@ Internet-Draft             SayWhere Geocoding                  June 2026
      14.3.  Reference Implementation . . . . . . . . . . . . . . . .  38
      14.4.  Web Application Demo . . . . . . . . . . . . . . . . . .  38
    15. References  . . . . . . . . . . . . . . . . . . . . . . . . .  38
-     15.1.  Normative References . . . . . . . . . . . . . . . . . .  38
+     15.1.  Normative References . . . . . . . . . . . . . . . . . .  39
      15.2.  Informative References . . . . . . . . . . . . . . . . .  39
-   Appendix A.  Geohash Algorithm Details  . . . . . . . . . . . . .  39
-     A.1.  Encoding Pseudocode . . . . . . . . . . . . . . . . . . .  39
-   Appendix B.  Test Vectors . . . . . . . . . . . . . . . . . . . .  40
-     B.1.  Hierarchical Encoding Test Cases  . . . . . . . . . . . .  40
-       B.1.1.  Test Case 1: New York City  . . . . . . . . . . . . .  40
+   Appendix A.  Geohash Algorithm Details  . . . . . . . . . . . . .  40
+     A.1.  Encoding Pseudocode . . . . . . . . . . . . . . . . . . .  40
+   Appendix B.  Test Vectors . . . . . . . . . . . . . . . . . . . .  41
+     B.1.  Hierarchical Encoding Test Cases  . . . . . . . . . . . .  41
+       B.1.1.  Test Case 1: New York City  . . . . . . . . . . . . .  41
        B.1.2.  Test Case 2: London . . . . . . . . . . . . . . . . .  41
-       B.1.3.  Test Case 3: Equator Crossing . . . . . . . . . . . .  41
+       B.1.3.  Test Case 3: Equator Crossing . . . . . . . . . . . .  42
        B.1.4.  Test Case 4: With Terminal Checksum . . . . . . . . .  42
        B.1.5.  Test Case 5: Boundary Coordinates . . . . . . . . . .  43
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  43
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  43
 
 
 
@@ -169,6 +169,9 @@ O'Connor                Expires 22 December 2026                [Page 3]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  43
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  43
 
 1.  Introduction
 
@@ -216,15 +219,15 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    5.  *3D Support*: Optional altitude component for vertical
        positioning
 
-   6.  *Open Standard*: Public domain algorithm based on established
-       prior art with no proprietary restrictions
-
 
 
 O'Connor                Expires 22 December 2026                [Page 4]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   6.  *Open Standard*: Public domain algorithm based on established
+       prior art with no proprietary restrictions
 
    7.  *Hierarchical*: Variable-length phrases (1-6 words) with true
        prefix relationships
@@ -271,9 +274,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 2.2.  Core Concepts
 
    Hierarchical Word Phrase:  Variable-length sequence of words (1-N
-      words) representing location with increasing precision
-
-   Prefix Relationship:  Shorter phrases represent a bounded area that
 
 
 
@@ -282,6 +282,9 @@ O'Connor                Expires 22 December 2026                [Page 5]
 Internet-Draft             SayWhere Geocoding                  June 2026
 
 
+      words) representing location with increasing precision
+
+   Prefix Relationship:  Shorter phrases represent a bounded area that
       contain all longer phrases with the same prefix
 
    Location Words:  Words encoding the position of cell within a base32
@@ -290,7 +293,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Checksum Word:  Optional terminal validation word from a distinct
       32-word vocabulary for phrase-level error detection
 
-   Altitude Units:  Optional numeric component for vertical position
+   Altitude:  Optional vertical position, in metres above the WGS-84
+      ellipsoid ([RFC5870])
 
    Wordlist:  An ordered array of words used for encoding/decoding
       (BIP-39 standard)
@@ -327,16 +331,15 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    4.  Parity calculation: Add 1-bit LSB parity to each chunk
 
-   5.  Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39
-       wordlist
-
-
 
 
 O'Connor                Expires 22 December 2026                [Page 6]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   5.  Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39
+       wordlist
 
    6.  Phrase assembly: Join location words with dots for hierarchical
        structure
@@ -379,11 +382,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
        alternating thereafter (longitude on even bit positions, latitude
        on odd), as in Appendix A.
 
-   2.  *Midpoint comparison:* Each bit is chosen with a strict greater-
-       than test against the current interval midpoint.  A coordinate
-       lying exactly on a midpoint takes the *lower* half (bit value 0).
-       This rule fixes the encoding of boundary inputs such as (0, 0),
-       the poles, and the antimeridian.
+
+
 
 
 
@@ -393,6 +393,12 @@ O'Connor                Expires 22 December 2026                [Page 7]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   2.  *Midpoint comparison:* Each bit is chosen with a strict greater-
+       than test against the current interval midpoint.  A coordinate
+       lying exactly on a midpoint takes the *lower* half (bit value 0).
+       This rule fixes the encoding of boundary inputs such as (0, 0),
+       the poles, and the antimeridian.
 
    3.  *Interval seeding:* Latitude intervals start at [-90, 90] and
        longitude intervals at [-180, 180].
@@ -432,12 +438,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 3.4.2.  Precision vs. Length Table
 
    Precision is constrained by geohash spatial indexing:
-
-
-
-
-
-
 
 
 
@@ -659,8 +659,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
   wordlist:     array  # Array of 2,048 words (BIP-39)
 
   # Note: altitude is NOT encoded into the word phrase. It is carried as
-  # a separate OPTIONAL field of the URN form (Section "URN Format") and
-  # quantized per Section "Altitude Support".
+  # a separate OPTIONAL field of the URN form (Section "URN Format"),
+  # in metres by default; see Section "Altitude Support".
 
 5.1.2.  Algorithm Steps
 
@@ -1592,32 +1592,32 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 10.  Altitude Support
 
-10.1.  Design Philosophy
+10.1.  Representation
 
-   SayWhere altitude components are expressed as unitless integers
-   representing quantized steps.  The step size is a configuration
-   parameter, not part of the phrase itself.
+   The OPTIONAL altitude component records vertical position carried in
+   the URN form (it is NOT encoded into the word phrase).  It is
+   expressed in *metres above the WGS-84 ellipsoid*, following the
+   convention of the geo URI scheme [RFC5870] and GeoJSON [RFC7946],
+   both of which fix altitude to metres on the WGS-84 datum.  Using a
+   single, universally understood unit keeps a SayWhere URN self-
+   describing and deterministically resolvable, and keeps it consistent
+   with the geo: URIs SayWhere applications already emit.
 
-   *Rationale:* Unitless values maintain:
+   The value is a signed decimal number with an OPTIONAL fractional part
+   of up to two digits for sub-metre precision:
 
-   *  *Phrase brevity:* ".20" vs ".60m" or ".20meters"
+urn:saywhere:en:grape.column.hip.toad:60      # 60 m above the ellipsoid
+urn:saywhere:en:grape.column.hip.toad:60.5    # 60.5 m
+urn:saywhere:en:grape.column.hip.toad:-15     # 15 m below
 
-   *  *Simplicity:* Consistent with horizontal coordinate abstraction
+   This document deliberately defines no alternative altitude units.
+   The geo ecosystem ([RFC5870], [RFC7946]) standardised on metres
+   precisely to avoid the ambiguity and lossy conversions that a multi-
+   unit identifier would introduce; SayWhere follows that choice.
+   Applications needing other units (e.g. feet or flight levels for
+   aviation) convert at their boundary and present them in their own UI,
+   but the value on the wire is always metres.
 
-   *  *Flexibility:* Applications can choose appropriate step sizes
-      without breaking compatibility
-
-   *  *Voice-friendly:* Easier to communicate "twenty" than "twenty
-      meters"
-
-10.2.  Quantization
-
-   Altitude MUST be quantized to fixed-step increments:
-
-  altitude_step = 3.0  # meters (configuration parameter, not in phrase)
-  altitude_units = ROUND(altitude_meters / altitude_step)
-
-   Standard step configurations:
 
 
 
@@ -1626,42 +1626,61 @@ O'Connor                Expires 22 December 2026               [Page 29]
 Internet-Draft             SayWhere Geocoding                  June 2026
 
 
-     +===========+===========+=========+=========+==================+
-     | Use Case  | Step Size | Example | Encoded | Notes            |
-     |           |           | Input   | Units   |                  |
-     +===========+===========+=========+=========+==================+
-     | Buildings | 3.0m      | 60.0m   | .20     | Typical floor    |
-     |           |           |         |         | height           |
-     +-----------+-----------+---------+---------+------------------+
-     | Drones    | 1.0m      | 60.0m   | .60     | Precise vertical |
-     |           |           |         |         | control          |
-     +-----------+-----------+---------+---------+------------------+
-     | Aircraft  | 100.0m    | 6000.0m | .60     | Flight levels    |
-     |           |           |         |         | (FL060)          |
-     +-----------+-----------+---------+---------+------------------+
-     | Mining/   | 5.0m      | -50.0m  | .-10    | Underground      |
-     | Caves     |           |         |         | operations       |
-     +-----------+-----------+---------+---------+------------------+
+10.2.  Vertical Datum
 
-                  Table 3: Altitude Step Configurations
+   Altitude is height above the *WGS-84 ellipsoid*, consistent with the
+   GPS and geohash horizontal frame and with [RFC5870].  Applications
+   that operate in mean-sea-level / geoid heights MUST convert to and
+   from ellipsoidal height at their boundary; the value on the wire is
+   always ellipsoidal height.
 
-10.3.  Range Limits
+10.3.  Range
 
-   These limits are expressed in quantized *units* (the value carried in
-   the URN), not meters.  The meters-domain input range an
-   implementation accepts before quantization is separate and
-   application-defined (the reference implementation validates raw
-   altitude input to [-30000, 30000] meters).  With a 3.0 m step, the
-   unit range below spans -3000 m to +30000 m.
+   The altitude value MUST lie within [-30000, +30000] metres (matching
+   the input validation in the reference implementation).  Values
+   outside this range MUST be rejected.
 
-   MIN_ALTITUDE_UNITS = -1000  # Lowest representable value (units)
-   MAX_ALTITUDE_UNITS = 10000  # Highest representable value (units)
+10.4.  Canonical Form
+
+   A metre value is written without a leading "+" and without a trailing
+   ".0"; an all-zero altitude SHOULD be omitted rather than written as
+   :0.
+
+10.5.  Application Quantization (non-normative)
+
+   Applications MAY quantize altitude for their own display or storage —
+   a building app to floor heights, an aircraft app to flight levels —
+   but such rounding is an application concern applied to the metre
+   value and is NOT baked into the identifier:
+
+         +==============+==================+=====================+
+         | Use case     | Application view | Wire value (metres) |
+         +==============+==================+=====================+
+         | Buildings    | ~floor 20        | :60                 |
+         +--------------+------------------+---------------------+
+         | Drones       | 60 m             | :60                 |
+         +--------------+------------------+---------------------+
+         | Aircraft     | ~FL060           | :1829               |
+         +--------------+------------------+---------------------+
+         | Mining/caves | -50 m            | :-50                |
+         +--------------+------------------+---------------------+
+
+              Table 3: Application Quantization Examples (non-
+                                 normative)
 
 11.  URN Format
 
 11.1.  Specification
 
    SayWhere defines a canonical URN format ([RFC8141] compliant):
+
+
+
+
+O'Connor                Expires 22 December 2026               [Page 30]
+
+Internet-Draft             SayWhere Geocoding                  June 2026
+
 
  urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 
@@ -1675,19 +1694,14 @@ Internet-Draft             SayWhere Geocoding                  June 2026
       639-1 code cannot distinguish Simplified from Traditional Chinese,
       so the script subtag is REQUIRED for those.
 
-
-
-O'Connor                Expires 22 December 2026               [Page 30]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    *  {word1}.{word2}.… - One to six BIP-39 location words
 
    *  {checksum} - OPTIONAL terminal checksum word (from the 32-word
       vocabulary)
 
-   *  {altitude} - OPTIONAL signed integer altitude units (unitless)
+   *  {altitude} - OPTIONAL signed altitude in metres above the WGS-84
+      ellipsoid (with an OPTIONAL two-digit fraction), per [RFC5870].
+      See Section 10.
 
    The terminal checksum, when present, MUST be from the 32-word
    checksum vocabulary, which is disjoint from the location wordlist.
@@ -1702,17 +1716,27 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    # With terminal checksum
    urn:saywhere:en:grape.column.hip.toad
 
-   # With altitude: 20 units (= 60m with 3.0m steps)
-   urn:saywhere:en:grape.column.hip.toad:20
+   # With altitude: 60 metres above the WGS-84 ellipsoid
+   urn:saywhere:en:grape.column.hip.toad:60
 
-   # Underground: -5 units (= -15m with 3.0m steps)
-   urn:saywhere:en:grape.column.hip.toad:-5
+   # Sub-metre precision: 60.5 metres
+   urn:saywhere:en:grape.column.hip.toad:60.5
+
+   # Underground: 15 metres below the ellipsoid
+   urn:saywhere:en:grape.column.hip.toad:-15
 
    # Spanish location words (no checksum)
    urn:saywhere:es:manzana.montana.atardecer
 
-   # French location words (no checksum) with altitude 15
+   # French location words (no checksum) with altitude 15 m
    urn:saywhere:fr:pomme.montagne.coucher:15
+
+
+
+O'Connor                Expires 22 December 2026               [Page 31]
+
+Internet-Draft             SayWhere Geocoding                  June 2026
+
 
    The checksum vocabulary is language-independent (the 32 English
    color/animal words).  A non-English phrase that carries a terminal
@@ -1722,21 +1746,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    and to verify disjointness (see "Optional Terminal Checksum").
 
 11.4.  Parsing Grammar (ABNF)
-
-
-
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 31]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
@@ -1748,8 +1757,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    location     = 3*8lower            ; a BIP-39 word
    checksum     = 3*8lower            ; a terminal checksum word
 
-   ; altitude: unitless integer, semantic range -1000 to 10000
-   altitude     = [ "-" ] 1*5DIGIT
+   ; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
+   ; Value MUST be within [-30000, 30000].
+   altitude     = [ "-" ] 1*5DIGIT [ "." 1*2DIGIT ]
 
    lower        = %x61-7A             ; lowercase a-z
    DIGIT        = %x30-39             ; 0-9
@@ -1759,11 +1769,11 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *semantic*: a checksum is a member of the 32-word checksum
    vocabulary, which is disjoint from every supported BIP-39 wordlist.
    A parser therefore treats a trailing word as the terminal checksum if
-   and only if it belongs to that vocabulary.  The altitude production
-   admits up to five digits so that the maximum value (10000, per
-   Section 10) is representable; values outside the semantic range
-   [-1000, 10000] MUST be rejected.  URN comparison is case-insensitive
-   per the IANA registration; the canonical form is lowercase.
+   and only if it belongs to that vocabulary.  The altitude value is
+   signed metres above the WGS-84 ellipsoid (see Section 10) and MUST be
+   within [-30000, 30000]; values outside that range MUST be rejected.
+   URN comparison is case-insensitive per the IANA registration; the
+   canonical form is lowercase.
 
 12.  Security Considerations
 
@@ -1776,6 +1786,14 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    sensitive information about individuals' whereabouts.  Privacy
    considerations include:
 
+
+
+
+O'Connor                Expires 22 December 2026               [Page 32]
+
+Internet-Draft             SayWhere Geocoding                  June 2026
+
+
    *  *Data Minimization*: Implementations SHOULD NOT log or store
       phrases without explicit user consent
 
@@ -1784,15 +1802,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  *Sharing Controls*: Applications SHOULD implement access controls
       before transmitting or displaying location phrases
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 32]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    *  *Hierarchical Disclosure*: Applications can leverage hierarchical
       phrases to enable progressive disclosure, sharing only the
@@ -1833,15 +1842,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    implement additional cryptographic signatures or message
    authentication codes.
 
-12.3.  Wordlist Integrity
-
-   Implementations depend on wordlist consistency for correct operation:
-
-   *  *Verification Required*: Implementations MUST verify wordlist
-      integrity using cryptographic checksums (SHA-256 or better
-      recommended)
-
-
 
 
 
@@ -1849,6 +1849,14 @@ O'Connor                Expires 22 December 2026               [Page 33]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+12.3.  Wordlist Integrity
+
+   Implementations depend on wordlist consistency for correct operation:
+
+   *  *Verification Required*: Implementations MUST verify wordlist
+      integrity using cryptographic checksums (SHA-256 or better
+      recommended)
 
    *  *Corruption Impact*: Corrupted or modified wordlists produce
       incorrect encodings that may place users in unintended or
@@ -1890,14 +1898,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    spatial indexing (Niemeyer, 2008) -- combined with the openly
    published BIP-39 wordlist (2013).  Its encoding pipeline (coordinates
    -> geohash string -> independent 2-character chunks -> words) differs
-   from the cell-grid / single-integer / shuffle methods described in
-   the known patents, most visibly in that SayWhere is hierarchical and
-   variable-length (1-6 words, prefix-preserving) rather than fixed-
-   length with deliberate spatial dispersion:
-
-
-
-
 
 
 
@@ -1905,6 +1905,11 @@ O'Connor                Expires 22 December 2026               [Page 34]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   from the cell-grid / single-integer / shuffle methods described in
+   the known patents, most visibly in that SayWhere is hierarchical and
+   variable-length (1-6 words, prefix-preserving) rather than fixed-
+   length with deliberate spatial dispersion:
 
    +=========================+==============+=========================+
    | Element of known claims | In SayWhere? | SayWhere's approach     |
@@ -1949,11 +1954,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Per [RFC8141] Section 6, the following registration template is
    provided:
 
-   Namespace Identifier:  saywhere
-
-   Version:  1
-
-   Date:  2026-06-20
 
 
 
@@ -1961,6 +1961,12 @@ O'Connor                Expires 22 December 2026               [Page 35]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   Namespace Identifier:  saywhere
+
+   Version:  1
+
+   Date:  2026-06-20
 
    Declared registrant:  SayWhere Contributors
 
@@ -2003,12 +2009,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
       strings.
 
    Conformance with URN Syntax:  SayWhere URNs conform to the URN syntax
-      specified in [RFC8141].  The syntax is formally defined using ABNF
-      in Section 11 of this document.
-
-   Validation mechanism:  Validation consists of: (1) syntax validation
-
-
 
 
 
@@ -2018,12 +2018,20 @@ O'Connor                Expires 22 December 2026               [Page 36]
 Internet-Draft             SayWhere Geocoding                  June 2026
 
 
+      specified in [RFC8141].  The syntax is formally defined using ABNF
+      in Section 11 of this document.
+
+   Validation mechanism:  Validation consists of: (1) syntax validation
       per the ABNF grammar, (2) verification that each location word
       exists in the specified language wordlist, (3) validation of per-
       word LSB parity checksums, and (4) if present, validation of the
       terminal checksum word as specified in Section 8.
 
    Scope:  Global
+
+   This document defines no other IANA registries.  In particular,
+   altitude uses metres on the WGS-84 datum per [RFC5870], so no units
+   registry is required.
 
 14.  Implementation Guidance
 
@@ -2058,14 +2066,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    5.  Error handling tests (both parity and checksum errors)
 
-   6.  Boundary condition tests (poles, dateline, altitude extremes)
-
-   7.  Altitude quantization tests (different step sizes)
-
-   8.  Checksum error detection tests (substitution, omission,
-       transposition)
-
-
 
 
 
@@ -2073,6 +2073,14 @@ O'Connor                Expires 22 December 2026               [Page 37]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   6.  Boundary condition tests (poles, dateline, altitude extremes)
+
+   7.  Altitude round-trip tests (metres, including sub-metre and
+       negative values)
+
+   8.  Checksum error detection tests (substitution, omission,
+       transposition)
 
 14.3.  Reference Implementation
 
@@ -2115,20 +2123,18 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 15.  References
 
-15.1.  Normative References
-
-   [RFC8141]  Saint-Andre, P. and J. Klensin, "Uniform Resource Names
-              (URNs)", RFC 8141, DOI 10.17487/RFC8141, April 2017,
-              <https://www.rfc-editor.org/rfc/rfc8141>.
-
-
-
 
 
 O'Connor                Expires 22 December 2026               [Page 38]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+15.1.  Normative References
+
+   [RFC8141]  Saint-Andre, P. and J. Klensin, "Uniform Resource Names
+              (URNs)", RFC 8141, DOI 10.17487/RFC8141, April 2017,
+              <https://www.rfc-editor.org/rfc/rfc8141>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
@@ -2158,25 +2164,19 @@ Internet-Draft             SayWhere Geocoding                  June 2026
               Attack", RFC 7258, BCP 188, May 2014,
               <https://www.rfc-editor.org/info/rfc7258>.
 
+   [RFC5870]  Mayrhofer, A. and C. Spanring, "A Uniform Resource
+              Identifier for Geographic Locations ('geo' URI)",
+              RFC 5870, June 2010,
+              <https://www.rfc-editor.org/info/rfc5870>.
+
+   [RFC7946]  Butler, H., Daly, M., Doyle, A., Gillies, S., Hagen, S.,
+              and T. Schaub, "The GeoJSON Format", RFC 7946, August
+              2016, <https://www.rfc-editor.org/info/rfc7946>.
+
    [RFC8126]  Cotton, M., Leiba, B., and T. Narten, "Guidelines for
               Writing an IANA Considerations Section in RFCs", RFC 8126,
               BCP 26, June 2017,
               <https://www.rfc-editor.org/info/rfc8126>.
-
-   [GEOWORDS] mfrank, "GeoWords", n.d.,
-              <https://mfrank.codeberg.page/GeoWords>.
-
-Appendix A.  Geohash Algorithm Details
-
-A.1.  Encoding Pseudocode
-
-
-
-
-
-
-
-
 
 
 
@@ -2185,6 +2185,13 @@ O'Connor                Expires 22 December 2026               [Page 39]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+   [GEOWORDS] mfrank, "GeoWords", n.d.,
+              <https://mfrank.codeberg.page/GeoWords>.
+
+Appendix A.  Geohash Algorithm Details
+
+A.1.  Encoding Pseudocode
 
    FUNCTION geohash_encode(latitude, longitude, precision):
        lat_min = -90.0
@@ -2228,19 +2235,18 @@ Internet-Draft             SayWhere Geocoding                  June 2026
        RETURN geohash
    END FUNCTION
 
-Appendix B.  Test Vectors
-
-B.1.  Hierarchical Encoding Test Cases
-
-B.1.1.  Test Case 1: New York City
-
-
 
 
 O'Connor                Expires 22 December 2026               [Page 40]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+Appendix B.  Test Vectors
+
+B.1.  Hierarchical Encoding Test Cases
+
+B.1.1.  Test Case 1: New York City
 
  Input:
    latitude: 40.7128
@@ -2283,12 +2289,6 @@ B.1.2.  Test Case 2: London
      - "kit.puzzle" ⊂ "kit" ✓
      - "kit.puzzle.marine" ⊂ "kit.puzzle" ✓
 
-B.1.3.  Test Case 3: Equator Crossing
-
-
-
-
-
 
 
 
@@ -2297,6 +2297,8 @@ O'Connor                Expires 22 December 2026               [Page 41]
 
 Internet-Draft             SayWhere Geocoding                  June 2026
 
+
+B.1.3.  Test Case 3: Equator Crossing
 
    Input:
      latitude: 0.0
@@ -2344,8 +2346,6 @@ B.1.4.  Test Case 4: With Terminal Checksum
     Corrupted: "grape.color.hip.toad" (column->color)
     Expected CRC-8 for ["grape","color","hip"] -> "ruby" != "toad"
     Validation fails, error detected ✓
-
-
 
 
 
