@@ -1798,17 +1798,16 @@ class UIController {
   }
 
   renderDecode(result, phrase) {
-    const parity = result.parityValid
-      ? `<div class="result-meta"><span class="ok">✓ parity OK</span> (Layer 1 · per-word)</div>`
-      : '';
+    // No "parity OK" badge: a successful decode always passed Layer 1 (it would
+    // have thrown otherwise), so an always-green tick carries no information.
+    // Layer 1 still surfaces on FAILURE via the decode error message.
     const checksum = result.hasChecksum
-      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (Layer 2 · ${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
+      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
       : '';
     this.el.results.innerHTML = `
       <div class="result-card">
         <div class="result-meta">${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''} · ${PRECISION_LABELS[result.precisionLevel - 1] || ''}</div>
         <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(phrase)}</code></div>
-        ${parity}
         ${checksum}
         <div class="result-actions">
           <button type="button" class="icon-btn btn-copy" data-phrase="${phrase}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
