@@ -496,6 +496,9 @@ class MapController {
       // effectively no horizontal limit; finite avoids a NaN centre.
       maxBounds: [[-85.0511, -1e6], [85.0511, 1e6]],
       maxBoundsViscosity: 1.0,
+      // Keep the pin / cell box / route visible as you pan across world copies:
+      // Leaflet snaps back to the canonical world so overlays don't disappear.
+      worldCopyJump: true,
     }).setView([20, 0], 2);
     // Never zoom out past the world filling the viewport height, so the map
     // always uses the full screen height (no grey letterboxing). Re-fit on
