@@ -163,16 +163,13 @@
     .peek-text { flex: 1 1 auto; min-width: 0; }
     .peek-words {
       font-family: var(--mono);
-      font-size: 1.05rem;
+      font-size: 1.05rem;       /* shrunk to fit by fitPeek() so it never wraps */
       font-weight: 600;
       line-height: 1.3;
       color: var(--text);
       cursor: pointer;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
+      white-space: nowrap;
       overflow: hidden;
-      word-break: break-word;
       padding: 5px 0;          /* ≥24px tap target */
       min-height: 24px;
     }
@@ -203,6 +200,7 @@
       font-weight: 400;
       color: var(--text-2);
       cursor: default;
+      white-space: normal;     /* the hint may wrap; only the phrase stays one line */
     }
     .peek-words .dot { color: var(--accent); padding: 0 1px; }
     /* Checksum word: keep it fully legible, mark it with a dotted underline. */

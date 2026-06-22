@@ -875,6 +875,9 @@ class UIController {
     this.bind();
     this.sheet = new BottomSheet(this.el.sheet);
 
+    // Re-fit the peek phrase to one line when the width changes (rotation, etc.).
+    window.addEventListener('resize', () => this.fitPeek());
+
     // Tapping the pinned peek bar toggles the sheet open/closed.
     this.el.peekWords.addEventListener('click', () => this.sheet.toggle());
     this.el.peekCopy.addEventListener('click', (e) => {
@@ -1131,12 +1134,29 @@ class UIController {
     this.el.peekWords.classList.remove('placeholder');
     this.el.peekWords.innerHTML = this.highlight(this.withAlt(phrase));
     this.el.peekCopy.hidden = false;
+    this.fitPeek();
     if (this.sheet) this.sheet.reflow();
+  }
+
+  // Shrink the peek phrase's font just enough to keep it on a single line
+  // (mono width scales ~linearly with font size), down to a floor. Avoids
+  // mid-word wrapping on long phrases.
+  fitPeek() {
+    const el = this.el.peekWords;
+    if (!el) return;
+    el.style.fontSize = '';
+    if (el.classList.contains('placeholder')) return;
+    const avail = el.clientWidth;
+    if (avail > 0 && el.scrollWidth > avail) {
+      const base = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = `${Math.max(base * (avail / el.scrollWidth) * 0.98, base * 0.6)}px`;
+    }
   }
 
   resetPeek() {
     this._lastPhrase = null;
     this.el.peekWords.classList.add('placeholder');
+    this.el.peekWords.style.fontSize = '';
     this.el.peekWords.textContent = 'Your words will appear here';
     this.el.peekCopy.hidden = true;
     this.clearWay();
