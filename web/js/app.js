@@ -400,7 +400,7 @@ function createTileLayer(L) {
   // OSM renders no real detail past z18 — z19 is the same data scaled. Cap the
   // native zoom at 18 and let Leaflet upscale to 19, so we never fetch (or need
   // to cache) the redundant z19 tiles. ~4x fewer tiles for the same picture.
-  const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true };
+  const base = { attribution: TILE_ATTR, maxZoom: 19, maxNativeZoom: 18, crossOrigin: true, noWrap: true };
   if (!OFFLINE_OK) {
     // Prioritise tiles (the LCP element) and never lazy-load them.
     const Eager = L.TileLayer.extend({
@@ -488,8 +488,13 @@ class MapController {
 
   async init() {
     const L = await loadLeaflet();
-    this.map = L.map(this.containerId, { zoomControl: false, attributionControl: false })
-      .setView([20, 0], 2);
+    this.map = L.map(this.containerId, {
+      zoomControl: false,
+      attributionControl: false,
+      minZoom: 2,
+      maxBounds: [[-90, -180], [90, 180]], // one world only — no infinite repeat
+      maxBoundsViscosity: 1.0,             // solid edges; can't drag past
+    }).setView([20, 0], 2);
     L.control.zoom({ position: 'topright' }).addTo(this.map);
     L.control.attribution({ position: 'bottomright', prefix: false }).addTo(this.map);
     createTileLayer(L).addTo(this.map);
