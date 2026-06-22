@@ -1129,7 +1129,7 @@ class UIController {
   updatePeek(phrase) {
     this._lastPhrase = phrase;
     this.el.peekWords.classList.remove('placeholder');
-    this.el.peekWords.innerHTML = this.highlight(phrase);
+    this.el.peekWords.innerHTML = this.highlight(this.withAlt(phrase));
     this.el.peekCopy.hidden = false;
     if (this.sheet) this.sheet.reflow();
   }
@@ -1797,7 +1797,7 @@ class UIController {
       <div class="result-card">
         <div class="result-meta">${precision} word${precision > 1 ? 's' : ''} · ${PRECISION_LABELS[precision - 1]} · ${PRECISION_SIZES[precision - 1]}${useChecksum ? ' · <span class="ok">✓ checksum</span>' : ''}</div>
         <div class="phrase-primary" data-phrase="${primary}">
-          <code>${this.highlight(primary)}</code>
+          <code>${this.highlight(this.withAlt(primary))}</code>
         </div>
         <div class="result-actions">
           <button type="button" class="icon-btn btn-copy" data-phrase="${primary}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
@@ -1833,7 +1833,7 @@ class UIController {
     this.el.results.innerHTML = `
       <div class="result-card">
         <div class="result-meta">${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''} · ${PRECISION_LABELS[result.precisionLevel - 1] || ''}</div>
-        <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(phrase)}</code></div>
+        <div class="phrase-primary" data-phrase="${phrase}"><code>${this.highlight(this.withAlt(phrase))}</code></div>
         ${checksum}
         <div class="result-actions">
           <button type="button" class="icon-btn btn-copy" data-phrase="${phrase}" aria-label="Copy" title="Copy">${ICONS.copy}</button>
@@ -1919,7 +1919,14 @@ class UIController {
   }
 
   highlight(phrase) {
-    return phrase.split('.').map((w) => isChecksumWord(w) ? `<span class="csum">${w}</span>` : w).join('<span class="dot">.</span>');
+    // Render an optional trailing ":<metres>" altitude as a muted suffix, the
+    // words (checksum word underlined) before it.
+    const m = /^(.*?)(:-?\d+(?:\.\d+)?)$/.exec(phrase);
+    const alt = m ? `<span class="alt">${m[2]}</span>` : '';
+    const words = (m ? m[1] : phrase).split('.')
+      .map((w) => isChecksumWord(w) ? `<span class="csum">${w}</span>` : w)
+      .join('<span class="dot">.</span>');
+    return words + alt;
   }
 
   bindResultButtons() {
