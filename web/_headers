@@ -1,15 +1,12 @@
-# Shell + app code: revalidate on every load so a new deploy is picked up
-# immediately (304 when unchanged), while staying eligible for the back/forward
-# cache. "no-store" would force a fresh fetch but BLOCKS bfcache; "no-cache"
-# revalidates yet keeps the page bfcache-eligible. (Map tiles are cached
-# separately via the Cache Storage API and are cross-origin.)
+# Revalidate on every load so a new deploy (including the inline CSS in
+# index.html) is picked up immediately, while staying bfcache-eligible. "no-store"
+# blocks bfcache; "no-cache" revalidates yet keeps the page eligible.
+#
+# Note: Cloudflare _headers COMBINES overlapping rules, so a longer cache on
+# /data or /js/qrcode.js would inherit this "no-cache" too (no-cache then wins,
+# defeating it). SPA deep-routes serve index.html and must stay fresh, so the
+# broad /* rule is required. With ETag, revalidation returns 304 (no body
+# re-download), so the byte cost of no-cache is ~0 -- only a round-trip. A proper
+# long-cache fix needs content-hashed asset filenames (a build step).
 /*
   Cache-Control: no-cache
-
-# Immutable assets: the BIP-39 wordlist is content-pinned (any change is a new
-# version) and qrcode.js is a vendored library — cache them for a year so repeat
-# visits don't re-fetch. If either is ever changed, rename it to bust the cache.
-/data/*
-  Cache-Control: public, max-age=31536000, immutable
-/js/qrcode.js
-  Cache-Control: public, max-age=31536000, immutable
