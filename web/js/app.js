@@ -2144,6 +2144,16 @@ async function init() {
     router.init();
 
     document.body.classList.add('app-ready');
+
+    // Onboarding intro stays until the user has a result, then steps aside.
+    // One observer covers every render path (encode/decode/route/clear).
+    const resultsEl = document.getElementById('results');
+    if (resultsEl) {
+      const syncIntro = () =>
+        document.body.classList.toggle('has-result', resultsEl.children.length > 0);
+      new MutationObserver(syncIntro).observe(resultsEl, { childList: true });
+      syncIntro();
+    }
   } catch (error) {
     if (errEl) {
       errEl.textContent = 'Failed to start: ' + error.message;
