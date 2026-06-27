@@ -968,7 +968,7 @@ class UIController {
       routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
       routeFromSuggest: $('route-from-suggest'), routeToSuggest: $('route-to-suggest'),
       peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
-      wayfinding: $('wayfinding'),
+      wayfinding: $('wayfinding'), wayTop: $('way-top'),
       qrOverlay: $('qr-overlay'), qrClose: $('qr-close'), qrCode: $('qr-code'), qrCaption: $('qr-caption'),
       qrTabPlace: $('qr-tab-place'), qrTabDir: $('qr-tab-dir'),
       qrGmaps: $('qr-gmaps'), qrAmaps: $('qr-amaps'), qrOsm: $('qr-osm'),
@@ -1026,7 +1026,7 @@ class UIController {
     this._bearing = bearing;
     const html = '<span class="way-arrow" aria-hidden="true"></span>'
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       if (!el) continue;
       el.innerHTML = html;
       el.hidden = false;
@@ -1038,7 +1038,7 @@ class UIController {
   applyRotation() {
     if (this._bearing == null) return;
     const rot = ((((this._heading != null ? this._bearing - this._heading : this._bearing)) % 360) + 360) % 360;
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       const a = el && el.querySelector('.way-arrow');
       if (a) a.style.transform = `rotate(${rot.toFixed(0)}deg)`;
     }
@@ -1080,7 +1080,7 @@ class UIController {
   }
 
   clearWay() {
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       if (!el) continue;
       el.hidden = true;
       el.innerHTML = '';
