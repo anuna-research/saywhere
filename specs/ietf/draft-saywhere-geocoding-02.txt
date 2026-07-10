@@ -4,8 +4,8 @@
 
 Network Working Group                                        H. O'Connor
 Internet-Draft                                    Anuna Research Pty Ltd
-Intended status: Informational                              20 June 2026
-Expires: 22 December 2026
+Intended status: Informational                              10 July 2026
+Expires: 11 January 2027
 
 
    SayWhere Geocoding System: Human-Memorable Geographic Coordinates
@@ -41,7 +41,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 22 December 2026.
+   This Internet-Draft will expire on 11 January 2027.
 
 Copyright Notice
 
@@ -53,9 +53,9 @@ Copyright Notice
 
 
 
-O'Connor                Expires 22 December 2026                [Page 1]
+O'Connor                 Expires 11 January 2027                [Page 1]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    This document is subject to BCP 78 and the IETF Trust's Legal
@@ -83,12 +83,12 @@ Table of Contents
      4.2.  Canonical Wordlist and Integrity  . . . . . . . . . . . .  10
      4.3.  Requirements  . . . . . . . . . . . . . . . . . . . . . .  11
      4.4.  File Format . . . . . . . . . . . . . . . . . . . . . . .  11
-     4.5.  Available Wordlists . . . . . . . . . . . . . . . . . . .  11
+     4.5.  Available Wordlists . . . . . . . . . . . . . . . . . . .  12
      4.6.  Versioning  . . . . . . . . . . . . . . . . . . . . . . .  12
-   5.  Encoding Algorithm  . . . . . . . . . . . . . . . . . . . . .  12
-     5.1.  Hierarchical Encoding . . . . . . . . . . . . . . . . . .  12
-       5.1.1.  Input Parameters  . . . . . . . . . . . . . . . . . .  12
-       5.1.2.  Algorithm Steps . . . . . . . . . . . . . . . . . . .  12
+   5.  Encoding Algorithm  . . . . . . . . . . . . . . . . . . . . .  13
+     5.1.  Hierarchical Encoding . . . . . . . . . . . . . . . . . .  13
+       5.1.1.  Input Parameters  . . . . . . . . . . . . . . . . . .  13
+       5.1.2.  Algorithm Steps . . . . . . . . . . . . . . . . . . .  13
        5.1.3.  Example Execution . . . . . . . . . . . . . . . . . .  15
    6.  Decoding Algorithm  . . . . . . . . . . . . . . . . . . . . .  16
      6.1.  Hierarchical Decoding (RECOMMENDED) . . . . . . . . . . .  16
@@ -109,9 +109,9 @@ Table of Contents
 
 
 
-O'Connor                Expires 22 December 2026                [Page 2]
+O'Connor                 Expires 11 January 2027                [Page 2]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
      8.3.  Optional Terminal Checksum  . . . . . . . . . . . . . . .  22
@@ -134,46 +134,47 @@ Internet-Draft             SayWhere Geocoding                  June 2026
      10.3.  Range  . . . . . . . . . . . . . . . . . . . . . . . . .  34
      10.4.  Canonical Form . . . . . . . . . . . . . . . . . . . . .  34
      10.5.  Application Quantization (non-normative) . . . . . . . .  34
-   11. URN Format  . . . . . . . . . . . . . . . . . . . . . . . . .  34
+   11. URN Format  . . . . . . . . . . . . . . . . . . . . . . . . .  35
      11.1.  Specification  . . . . . . . . . . . . . . . . . . . . .  35
      11.2.  Components . . . . . . . . . . . . . . . . . . . . . . .  35
-     11.3.  Examples . . . . . . . . . . . . . . . . . . . . . . . .  35
-     11.4.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  36
+     11.3.  Non-ASCII Location Words . . . . . . . . . . . . . . . .  36
+     11.4.  Examples . . . . . . . . . . . . . . . . . . . . . . . .  36
+     11.5.  Parsing Grammar (ABNF) . . . . . . . . . . . . . . . . .  37
    12. Security Considerations . . . . . . . . . . . . . . . . . . .  37
      12.1.  Privacy and Location Disclosure  . . . . . . . . . . . .  37
-     12.2.  Checksums Are Not Security . . . . . . . . . . . . . . .  37
-     12.3.  Wordlist Integrity . . . . . . . . . . . . . . . . . . .  38
-     12.4.  Resource Exhaustion  . . . . . . . . . . . . . . . . . .  38
-     12.5.  Intellectual Property Considerations . . . . . . . . . .  39
-   13. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  40
-   14. Implementation Guidance . . . . . . . . . . . . . . . . . . .  41
-     14.1.  Performance Optimization . . . . . . . . . . . . . . . .  41
-     14.2.  Testing Requirements . . . . . . . . . . . . . . . . . .  42
-     14.3.  Reference Implementation . . . . . . . . . . . . . . . .  42
-     14.4.  Web Application Demo . . . . . . . . . . . . . . . . . .  43
-   15. References  . . . . . . . . . . . . . . . . . . . . . . . . .  43
-     15.1.  Normative References . . . . . . . . . . . . . . . . . .  43
-     15.2.  Informative References . . . . . . . . . . . . . . . . .  43
-   Appendix A.  Geohash Algorithm Details  . . . . . . . . . . . . .  44
-     A.1.  Encoding Pseudocode . . . . . . . . . . . . . . . . . . .  44
-   Appendix B.  Test Vectors . . . . . . . . . . . . . . . . . . . .  45
-     B.1.  Hierarchical Encoding Test Cases  . . . . . . . . . . . .  45
-       B.1.1.  Test Case 1: New York City  . . . . . . . . . . . . .  45
-       B.1.2.  Test Case 2: London . . . . . . . . . . . . . . . . .  46
-       B.1.3.  Test Case 3: Equator Crossing . . . . . . . . . . . .  46
-       B.1.4.  Test Case 4: With Terminal Checksum . . . . . . . . .  47
+     12.2.  Checksums Are Not Security . . . . . . . . . . . . . . .  38
+     12.3.  Wordlist Integrity . . . . . . . . . . . . . . . . . . .  39
+     12.4.  Resource Exhaustion  . . . . . . . . . . . . . . . . . .  39
+   13. Intellectual Property Considerations  . . . . . . . . . . . .  39
+   14. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  40
+   15. Implementation Guidance . . . . . . . . . . . . . . . . . . .  42
+     15.1.  Performance Optimization . . . . . . . . . . . . . . . .  42
+     15.2.  Testing Requirements . . . . . . . . . . . . . . . . . .  42
+     15.3.  Reference Implementation . . . . . . . . . . . . . . . .  43
+     15.4.  Web Application Demo . . . . . . . . . . . . . . . . . .  43
+   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  43
+     16.1.  Normative References . . . . . . . . . . . . . . . . . .  44
+     16.2.  Informative References . . . . . . . . . . . . . . . . .  44
+   Appendix A.  Geohash Algorithm Details  . . . . . . . . . . . . .  45
+     A.1.  Encoding Pseudocode . . . . . . . . . . . . . . . . . . .  45
+   Appendix B.  Test Vectors . . . . . . . . . . . . . . . . . . . .  46
+     B.1.  Hierarchical Encoding Test Cases  . . . . . . . . . . . .  46
+       B.1.1.  Test Case 1: New York City  . . . . . . . . . . . . .  46
+       B.1.2.  Test Case 2: London . . . . . . . . . . . . . . . . .  47
+       B.1.3.  Test Case 3: Equator Crossing . . . . . . . . . . . .  47
 
 
 
-O'Connor                Expires 22 December 2026                [Page 3]
+O'Connor                 Expires 11 January 2027                [Page 3]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-       B.1.5.  Test Case 6: Additive (manual) Terminal Checksum  . .  48
-       B.1.6.  Test Case 5: Boundary Coordinates . . . . . . . . . .  48
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  49
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  49
+       B.1.4.  Test Case 4: With Terminal Checksum . . . . . . . . .  48
+       B.1.5.  Test Case 5: Additive (manual) Terminal Checksum  . .  49
+       B.1.6.  Test Case 6: Boundary Coordinates . . . . . . . . . .  49
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  50
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  50
 
 1.  Introduction
 
@@ -195,14 +196,14 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Traditional postal addresses do not always provide the level of
    precision desired, assume a built environment, and often require some
    tacit knowledge of that built environment.  Existing proprietary
-   systems use closed algorithms, lack transparency and require a
-   centralized service to resolve word phrases creating a single point
-   of failure which is unacceptable in critical environments.  Plus
-   Codes use alphanumeric strings that are harder to communicate
-   verbally.  Traditional geohash uses Base32 strings that are not
-   human-memorable.  SayWhere provides an open, transparent alternative
-   with hierarchical structure, optional altitude, multi-lingual
-   support, and error detection.
+   systems use closed algorithms, lack transparency, and require a
+   centralized service to resolve word phrases, creating a single point
+   of failure that is unacceptable in critical environments.  Plus Codes
+   use alphanumeric strings that are harder to communicate verbally.
+   Traditional geohash uses Base32 strings that are not human-memorable.
+   SayWhere provides an open, transparent alternative with hierarchical
+   structure, optional altitude, multi-lingual support, and error
+   detection.
 
    The design goals for SayWhere are:
 
@@ -220,10 +221,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-
-O'Connor                Expires 22 December 2026                [Page 4]
+O'Connor                 Expires 11 January 2027                [Page 4]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    5.  *3D Support*: Optional altitude component for vertical
@@ -277,9 +277,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026                [Page 5]
+O'Connor                 Expires 11 January 2027                [Page 5]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
 2.2.  Core Concepts
@@ -333,9 +333,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026                [Page 6]
+O'Connor                 Expires 11 January 2027                [Page 6]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    3.  Chunk processing: Split geohash into 2-character chunks (10 bits
@@ -349,8 +349,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    6.  Phrase assembly: Join location words with dots for hierarchical
        structure
 
-   7.  Optional: Compute and append CRC-8 terminal checksum word from
-       32-word vocabulary
+   7.  Optional: Compute and append a CRC-8 terminal checksum word from
+       the 32-word CRC-8 vocabulary
 
 3.2.  Decoding Pipeline
 
@@ -389,9 +389,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026                [Page 7]
+O'Connor                 Expires 11 January 2027                [Page 7]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    2.  *Midpoint comparison:* Each bit is chosen with a strict greater-
@@ -445,9 +445,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026                [Page 8]
+O'Connor                 Expires 11 January 2027                [Page 8]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    +=======+===============+============+=========+====================+
@@ -501,12 +501,12 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026                [Page 9]
+O'Connor                 Expires 11 January 2027                [Page 9]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-   relationship with shorter phrases.  A future revision MAY raise the
+   relationship with shorter phrases.  A future revision may raise the
    conformance ceiling above 6 words; until then, the 1-6 word range
    defined above is authoritative.
 
@@ -523,7 +523,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *  *Battle-tested:* Used by millions in cryptocurrency wallets since
       2013
 
-   *  *Multilingual:* Official wordlists in 9 languages
+   *  *Multilingual:* Official wordlists in 10 languages
 
    *  *Widely distributed:* BIP-39 wordlists are embedded in countless
       applications and hardware devices worldwide, ensuring availability
@@ -540,7 +540,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    canonical English wordlist for SayWhere version 1.0.0 is the official
    BIP-39 english.txt, which has the SHA-256 digest:
 
-   2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+   	
 
    Implementations MUST verify the SHA-256 digest of the loaded wordlist
    against the value published for the wordlist version in use before
@@ -557,9 +557,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 10]
+O'Connor                 Expires 11 January 2027               [Page 10]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
 4.3.  Requirements
@@ -568,23 +568,55 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    1.  *Size:* Exactly 2,048 words (index 0 to 2,047)
 
-   2.  *Character Set:* Lowercase ASCII letters [a-z] only
+   2.  *Uniqueness:* No duplicate words
 
-   3.  *Length:* Each word 3-8 characters (BIP-39 standard)
-
-   4.  *Uniqueness:* No duplicate words
-
-   5.  *Ordering:* Stable ordering (indices never change within a
+   3.  *Ordering:* Stable ordering (indices never change within a
        version)
 
-   6.  *Phonetic Distinctness:* First 4 letters must be unique (BIP-39
-       property)
+   4.  *Family-Friendly:* No profanity or offensive terms
 
-   7.  *Family-Friendly:* No profanity or offensive terms
+   The canonical English wordlist additionally satisfies these BIP-39
+   properties, which implementations MAY rely on when the language is
+   en:
+
+   1.  *Character Set:* Lowercase ASCII letters [a-z] only
+
+   2.  *Length:* Each word 3-8 characters
+
+   3.  *Phonetic Distinctness:* First 4 letters uniquely identify each
+       word
+
+   The other official BIP-39 wordlists are used exactly as published and
+   do NOT all share these properties: the Spanish and French lists
+   contain words of up to 9 and 10 letters respectively, several hundred
+   of which carry diacritics; the Japanese, Korean, and Chinese lists
+   are not Latin-script at all (each Chinese word is a single
+   ideograph).  See Section 11 for how words outside the ASCII range are
+   represented in a URN.
 
 4.4.  File Format
 
    Wordlists MUST be stored in JSON format:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 11]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
 
    {
      "version": "1.0.0",
@@ -611,13 +643,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  Spanish
 
-
-
-O'Connor                Expires 22 December 2026               [Page 11]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    *  French
 
    *  Italian
@@ -640,6 +665,14 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    (MAJOR.MINOR.PATCH):
 
    *  *MAJOR:* Incompatible changes (words removed/reordered)
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 12]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
 
    *  *MINOR:* Backward-compatible additions
 
@@ -665,14 +698,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 5.1.2.  Algorithm Steps
 
    *Step 1: Validate Input*
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 12]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    IF latitude < -90.0 OR latitude > 90.0:
        RAISE ERROR "Invalid latitude"
@@ -700,34 +725,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 13]
+O'Connor                 Expires 11 January 2027               [Page 13]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
 FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
@@ -781,9 +781,9 @@ END FUNCTION
 
 
 
-O'Connor                Expires 22 December 2026               [Page 14]
+O'Connor                 Expires 11 January 2027               [Page 14]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    phrases = []
@@ -837,9 +837,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 15]
+O'Connor                 Expires 11 January 2027               [Page 15]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    Geohash (6 chars): "dr5reg"
@@ -893,9 +893,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 16]
+O'Connor                 Expires 11 January 2027               [Page 16]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
 6.1.1.  Input Parameters
@@ -930,6 +930,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
   IF word_count < 1 OR word_count > 6:
       RAISE ERROR "Bad phrase length: must be 1-6 location words"
 
+  # Fast-path format check. The bounds shown are those of the English
+  # wordlist; other languages use the bounds of the wordlist in use.
+  # The authoritative check is wordlist membership (Step 2).
   FOR each word IN words:
       IF NOT is_lowercase_alphabetic(word):
           RAISE ERROR "Invalid word format"
@@ -946,12 +949,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-
-
-
-O'Connor                Expires 22 December 2026               [Page 17]
+O'Connor                 Expires 11 January 2027               [Page 17]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
  FUNCTION decode_word_with_checksum(word, wordlist):
@@ -1005,9 +1005,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 18]
+O'Connor                 Expires 11 January 2027               [Page 18]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    *Step 5: Return Result*
@@ -1061,9 +1061,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 19]
+O'Connor                 Expires 11 January 2027               [Page 19]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    "Meet me in tokyo"                    # City-level
@@ -1117,9 +1117,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 20]
+O'Connor                 Expires 11 January 2027               [Page 20]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
 FUNCTION compute_word_with_parity(chunk_value):
@@ -1173,9 +1173,9 @@ END FUNCTION
 
 
 
-O'Connor                Expires 22 December 2026               [Page 21]
+O'Connor                 Expires 11 January 2027               [Page 21]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    *  *No False Positives:* Valid words always pass parity check
@@ -1229,9 +1229,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 22]
+O'Connor                 Expires 11 January 2027               [Page 22]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    The two vocabularies differ in size because the methods reduce modulo
@@ -1253,18 +1253,19 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    CHECKSUM_ADD_31 — used by the hand-computable additive method (31
    words):
 
-# indices 0-15
-chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet, mantis,
-shipyard, pretzel, fathom, stampede, tantrum, plankton, sawdust, tapestry
+   # indices 0-15
+   chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet,
+   mantis, shipyard, pretzel, fathom, stampede, tantrum, plankton,
+   sawdust, tapestry
 
-# indices 16-30
-stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
-helix, stigma, remnant, nutmeg, anvil, cadence, trinket
+   # indices 16-30
+   stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
+   helix, stigma, remnant, nutmeg, anvil, cadence, trinket
 
    Every one of these 63 words satisfies the selection criteria below,
    which are mechanically checked; see "Vocabulary Selection".
 
-   *Language independence:* Both checksum vocabularies are the *same 64
+   *Language independence:* Both checksum vocabularies are the *same 63
    English words above regardless of the location-word language*. This
    keeps the checksum auto-detection rule simple and uniform across
    languages.  A localized checksum vocabulary is NOT defined by this
@@ -1284,10 +1285,9 @@ helix, stigma, remnant, nutmeg, anvil, cadence, trinket
 
 
 
-
-O'Connor                Expires 22 December 2026               [Page 23]
+O'Connor                 Expires 11 January 2027               [Page 23]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    *Written (normative).* A checksum word MUST NOT equal any location
@@ -1341,9 +1341,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 24]
+O'Connor                 Expires 11 January 2027               [Page 24]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    The reference implementation ships scripts/checksum_vocab.py, which
@@ -1397,9 +1397,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 25]
+O'Connor                 Expires 11 January 2027               [Page 25]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    FUNCTION compute_terminal_checksum_crc8(location_words, wordlist):
@@ -1453,9 +1453,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 26]
+O'Connor                 Expires 11 January 2027               [Page 26]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    *Effective strength:* The full 8-bit CRC-8 is computed for good
@@ -1509,21 +1509,22 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 
 
-O'Connor                Expires 22 December 2026               [Page 27]
+O'Connor                 Expires 11 January 2027               [Page 27]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-FUNCTION encode_with_checksum(latitude, longitude, num_words):
-    # Standard hierarchical encoding
-    location_words = encode_location(latitude, longitude, num_words)
+   FUNCTION encode_with_checksum(latitude, longitude, num_words):
+       # Standard hierarchical encoding
+       location_words = encode_location(latitude, longitude, num_words)
 
-    # Compute terminal checksum (CRC-8 is canonical; emits a CHECKSUM_CRC_32 word)
-    checksum_word = compute_terminal_checksum_crc8(location_words)
+       # Compute terminal checksum (CRC-8 is canonical; emits a
+       # CHECKSUM_CRC_32 word)
+       checksum_word = compute_terminal_checksum_crc8(location_words)
 
-    # Append checksum
-    RETURN location_words + [checksum_word]
-END FUNCTION
+       # Append checksum
+       RETURN location_words + [checksum_word]
+   END FUNCTION
 
 8.3.7.  Decoding with Checksum Detection
 
@@ -1564,49 +1565,50 @@ END FUNCTION
 
 
 
-
-O'Connor                Expires 22 December 2026               [Page 28]
+O'Connor                 Expires 11 January 2027               [Page 28]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-FUNCTION decode_with_checksum_detection(phrase):
-    words = SPLIT(phrase, ".")
+   FUNCTION decode_with_checksum_detection(phrase):
+       words = SPLIT(phrase, ".")
 
-    IF LENGTH(words) < 2:
-        # No checksum possible
-        RETURN decode_location(words), checksum_valid=FALSE
-    END IF
+       IF LENGTH(words) < 2:
+           # No checksum possible
+           RETURN decode_location(words), checksum_valid=FALSE
+       END IF
 
-    last_word = words[LENGTH(words) - 1]
+       last_word = words[LENGTH(words) - 1]
 
-    # Check if last word is from either checksum vocabulary
-    IF last_word IN CHECKSUM_ALL:
-        # Treat as checksum
-        location_words = words[0 : LENGTH(words) - 1]
-        provided_checksum = last_word
+       # Check if last word is from either checksum vocabulary
+       IF last_word IN CHECKSUM_ALL:
+           # Treat as checksum
+           location_words = words[0 : LENGTH(words) - 1]
+           provided_checksum = last_word
 
-        # The vocabulary the word belongs to identifies the method.
-        # The two are disjoint, so exactly one branch applies.
-        IF provided_checksum IN CHECKSUM_CRC_32:
-            expected_checksum = compute_terminal_checksum_crc8(location_words)
-        ELSE:
-            expected_checksum = compute_terminal_checksum_additive(location_words)
-        END IF
+           # The vocabulary the word belongs to identifies the method.
+           # The two are disjoint, so exactly one branch applies.
+           IF provided_checksum IN CHECKSUM_CRC_32:
+               expected_checksum =
+                   compute_terminal_checksum_crc8(location_words)
+           ELSE:
+               expected_checksum =
+                   compute_terminal_checksum_additive(location_words)
+           END IF
 
-        # Validate against that method only
-        IF provided_checksum == expected_checksum:
-            coordinates = decode_location(location_words)
-            RETURN coordinates, checksum_valid=TRUE
-        ELSE:
-            RAISE ERROR "Terminal checksum validation failed"
-        END IF
-    ELSE:
-        # All words are location words
-        coordinates = decode_location(words)
-        RETURN coordinates, checksum_valid=FALSE
-    END IF
-END FUNCTION
+           # Validate against that method only
+           IF provided_checksum == expected_checksum:
+               coordinates = decode_location(location_words)
+               RETURN coordinates, checksum_valid=TRUE
+           ELSE:
+               RAISE ERROR "Terminal checksum validation failed"
+           END IF
+       ELSE:
+           # All words are location words
+           coordinates = decode_location(words)
+           RETURN coordinates, checksum_valid=FALSE
+       END IF
+   END FUNCTION
 
 8.3.8.  Error Detection Capabilities
 
@@ -1616,15 +1618,15 @@ END FUNCTION
 
    *  *Word omission*: "grape.column.hip" → "grape.hip"
 
-   *  *Word transposition*: "grape.column" → "column.grape"
 
 
 
-
-O'Connor                Expires 22 December 2026               [Page 29]
+O'Connor                 Expires 11 January 2027               [Page 29]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
+
+   *  *Word transposition*: "grape.column" → "column.grape"
 
    *  *Word addition*: Unintended extra words
 
@@ -1668,24 +1670,18 @@ Internet-Draft             SayWhere Geocoding                  June 2026
        index.  Encoders with a computer SHOULD use it.  It emits a word
        from CHECKSUM_CRC_32.
 
-
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 30]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    2.  *Additive (manual):* the hand-computable method on the field card
        below.  It needs only the letters of the location words, not the
        wordlist, so it can be applied by a person relaying a phrase
        without a device.  It emits a word from CHECKSUM_ADD_31.  Note
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 30]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
        that a phrase generated on a device carries a CRC-8 word, which
        cannot be checked by hand; the additive method is for phrases a
        person composed or relayed without one.
@@ -1711,35 +1707,45 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    order: without it, a sum of letters is unchanged by transposing two
    words, and every permutation of a phrase would validate.
 
-SAYWHERE ADDITIVE CHECKSUM CARD
+  SAYWHERE ADDITIVE CHECKSUM CARD
 
-STEP 1: Letter values
-        a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
-        j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
-        s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
-STEP 2: For each LOCATION word, add the values of all its letters
-STEP 3: Multiply each word-sum by that word's position (1st=1, 2nd=2, 3rd=3 ...)
-STEP 4: Add those products, subtracting 31 whenever the running total is 31 or more
-STEP 5: The remainder (0-30) is the checksum index; look it up
+  STEP 1: Letter values
+          a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
+          j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
+          s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
+  STEP 2: For each LOCATION word, add the values of all its letters;
+          you may subtract 31 whenever a sum reaches 31 to keep it small
+  STEP 3: Multiply each word-sum by its position (1st=1, 2nd=2 ...)
+  STEP 4: Add the products, subtracting 31 whenever the total
+          reaches 31 or more
+  STEP 5: The remainder (0-30) is the checksum index; look it up
 
-   0 chestnut  8 shipyard 16 stardust 24 helix
-   1 hemlock   9 pretzel  17 tempest  25 stigma
-   2 sycamore 10 fathom   18 gambit   26 remnant
-   3 poplar   11 stampede 19 octave   27 nutmeg
-   4 jasper   12 tantrum  20 tarmac   28 anvil
-   5 bedrock  13 plankton 21 tinder   29 cadence
-   6 garnet   14 sawdust  22 poncho   30 trinket
-   7 mantis   15 tapestry 23 tremor
+     0 chestnut  8 shipyard 16 stardust 24 helix
+     1 hemlock   9 pretzel  17 tempest  25 stigma
+     2 sycamore 10 fathom   18 gambit   26 remnant
+     3 poplar   11 stampede 19 octave   27 nutmeg
+     4 jasper   12 tantrum  20 tarmac   28 anvil
+     5 bedrock  13 plankton 21 tinder   29 cadence
+     6 garnet   14 sawdust  22 poncho   30 trinket
+     7 mantis   15 tapestry 23 tremor
 
 
 
-O'Connor                Expires 22 December 2026               [Page 31]
+
+
+O'Connor                 Expires 11 January 2027               [Page 31]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-   Reducing as you go (Step 4) keeps every running total below 62, so
-   the computation never requires long division.
+   Subtracting 31 may be done at any point without changing the result,
+   because every operation is modular.  Reducing each word-sum as it is
+   built (Step 2) keeps word-sums below 31, products at or below 180,
+   and running totals below 211, so the computation never requires long
+   division — only addition and repeated subtraction of 31.  The worked
+   example below uses unreduced sums; the reduced route (grape 47→16,
+   column 78→16, hip 33→2, giving 1x16 + 2x16 + 3x2 = 54 → 23) reaches
+   the same index.
 
    *Worked example ("grape.column.hip"):*
 
@@ -1757,8 +1763,8 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *Order sensitivity.* Transposing two location words changes the
    total, because each word is weighted by its position:
 
-grape.hip.column : 1x47 + 2x33 + 3x78 = 347   347 MOD 31 =  6 -> "garnet"
-hip.column.grape : 1x33 + 2x78 + 3x47 = 330   330 MOD 31 = 20 -> "tarmac"
+   grape.hip.column : 1x47 + 2x33 + 3x78 = 347  MOD 31 =  6 -> "garnet"
+   hip.column.grape : 1x33 + 2x78 + 3x47 = 330  MOD 31 = 20 -> "tarmac"
 
    Neither equals "tremor", so both transpositions are detected.
 
@@ -1781,18 +1787,16 @@ hip.column.grape : 1x33 + 2x78 + 3x47 = 330   330 MOD 31 = 20 -> "tarmac"
    difference even, moving the same hole onto transposition.  Only a
    modulus coprime to all weights and their differences removes it.
 
+
+
+O'Connor                 Expires 11 January 2027               [Page 32]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
    Encoders with a device SHOULD nonetheless prefer CRC-8: it mixes the
    full 11-bit word indices rather than their letter sums, costs the
    generator nothing, and gives 1/32 rather than 1/31.
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 32]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    *Residual false negatives are real.* ~3.2% of corruptions survive the
    check.  For this specific phrase, column.grape.hip is one of them:
@@ -1838,18 +1842,18 @@ urn:saywhere:en:grape.column.hip.hermit:60    # 60 m above the ellipsoid
 urn:saywhere:en:grape.column.hip.hermit:60.5  # 60.5 m
 urn:saywhere:en:grape.column.hip.hermit:-15   # 15 m below
 
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 33]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
    This document deliberately defines no alternative altitude units.
    The geo ecosystem ([RFC5870], [RFC7946]) standardised on metres
    precisely to avoid the ambiguity and lossy conversions that a multi-
    unit identifier would introduce; SayWhere follows that choice.
-
-
-
-O'Connor                Expires 22 December 2026               [Page 33]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    Applications needing other units (e.g. feet or flight levels for
    aviation) convert at their boundary and present them in their own UI,
    but the value on the wire is always metres.
@@ -1881,6 +1885,27 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    but such rounding is an application concern applied to the metre
    value and is NOT baked into the identifier:
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 34]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
          +==============+==================+=====================+
          | Use case     | Application view | Wire value (metres) |
          +==============+==================+=====================+
@@ -1898,14 +1923,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
 11.  URN Format
 
-
-
-
-O'Connor                Expires 22 December 2026               [Page 34]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
 11.1.  Specification
 
    SayWhere defines a canonical URN format ([RFC8141] compliant):
@@ -1916,7 +1933,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  urn:saywhere - Namespace identifier (fixed)
 
-   *  {language} - Language tag (BCP 47): a 2-letter ISO 639-1 code,
+   *  {lang} - Language tag (BCP 47): a 2-letter ISO 639-1 code,
       optionally with a script subtag for languages that need it, e.g.
       en, es, fr, it, ja, ko, cs, pt, zh-hans, zh-hant.  A bare ISO
       639-1 code cannot distinguish Simplified from Traditional Chinese,
@@ -1924,43 +1941,41 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  {word1}.{word2}.… - One to six BIP-39 location words
 
-   *  {checksum} - OPTIONAL terminal checksum word (from either 32-word
-      vocabulary)
+   *  {checksum} - OPTIONAL terminal checksum word, from the 63-word
+      checksum vocabulary (32 CRC-8 words or 31 additive words; see
+      Section 8)
 
    *  {altitude} - OPTIONAL signed altitude in metres above the WGS-84
       ellipsoid (with an OPTIONAL two-digit fraction), per [RFC5870].
       See Section 10.
 
-   The terminal checksum, when present, MUST be from the 32-word
-   checksum vocabulary, which is disjoint from the location wordlist.
-   This is what lets a parser decide whether the final word of a phrase
-   is a location word or the terminal checksum.
-
-11.3.  Examples
+   The terminal checksum, when present, MUST be from the 63-word
+   checksum vocabulary, which is disjoint from every supported location
+   wordlist.  This is what lets a parser decide whether the final word
+   of a phrase is a location word or the terminal checksum.
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 35]
+O'Connor                 Expires 11 January 2027               [Page 35]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
+
+11.3.  Non-ASCII Location Words
+
+   URN syntax ([RFC8141]) permits only a subset of ASCII.  Location
+   words drawn from wordlists that contain characters outside a-z
+   (accented Latin words in the Spanish and French lists; all words in
+   the Japanese, Korean, and Chinese lists) MUST be normalized to
+   Unicode Normalization Form C (NFC) and then percent-encoded as UTF-8
+   octets, as required by [RFC8141].  Words consisting entirely of a-z
+   are written literally.  The NFC step matches the lexical equivalence
+   rule in the IANA registration; note that BIP-39 publishes its
+   wordlists in decomposed form (NFKD), so implementations MUST
+   normalize before comparing or encoding.
+
+11.4.  Examples
 
    # Without terminal checksum
    urn:saywhere:en:grape.column.hip
@@ -1977,11 +1992,16 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    # Underground: 15 metres below the ellipsoid
    urn:saywhere:en:grape.column.hip.hermit:-15
 
-   # Spanish location words (no checksum)
-   urn:saywhere:es:manzana.montana.atardecer
+   # Spanish location words (no checksum): same cell as "kit.puzzle"
+   urn:saywhere:es:lanza.pelea
 
-   # French location words (no checksum) with altitude 15 m
-   urn:saywhere:fr:pomme.montagne.coucher:15
+   # French location words (no checksum) with altitude 15 m:
+   # same cell as "grape.column.hip"
+   urn:saywhere:fr:feutre.chaleur.franchir:15
+
+   # Spanish word with a diacritic, NFC + percent-encoded (célebre):
+   # same cell as "grape.column.hip"
+   urn:saywhere:es:gozar.c%C3%A9lebre.hielo
 
    The checksum vocabularies are language-independent (the same 63
    English words).  A non-English phrase that carries a terminal
@@ -1990,7 +2010,15 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    they require the corresponding BIP-39 language wordlist to compute
    and to verify disjointness (see "Optional Terminal Checksum").
 
-11.4.  Parsing Grammar (ABNF)
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 36]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
+11.5.  Parsing Grammar (ABNF)
 
    saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
@@ -1999,8 +2027,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    ; phrase: 1 to 6 location words, optional trailing checksum word
    phrase       = location *5( "." location ) [ "." checksum ]
-   location     = 3*8lower            ; a BIP-39 word
-   checksum     = 4*8lower            ; a terminal checksum word
+   location     = 1*24wchar          ; a word from the language wordlist
+   checksum     = 4*8lower           ; a terminal checksum word
+
+   ; non-ASCII wordlist characters are NFC-normalized UTF-8,
+   ; percent-encoded per RFC 8141
+   wchar        = lower / pct-encoded
+   pct-encoded  = "%" HEXDIG HEXDIG
 
    ; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
    ; Value MUST be within [-30000, 30000].
@@ -2008,26 +2041,20 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    lower        = %x61-7A             ; lowercase a-z
    DIGIT        = %x30-39             ; 0-9
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 36]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
+   HEXDIG       = DIGIT / %x41-46 / %x61-66   ; 0-9, A-F, a-f
 
    The grammar deliberately cannot distinguish location from checksum
-   syntactically (both are runs of lowercase letters).  The distinction
-   is *semantic*: a checksum is a member of the 63-word checksum
-   vocabulary, which is disjoint from every supported BIP-39 wordlist.
-   A parser therefore treats a trailing word as the terminal checksum if
-   and only if it belongs to that vocabulary.  The altitude value is
-   signed metres above the WGS-84 ellipsoid (see Section 10) and MUST be
-   within [-30000, 30000]; values outside that range MUST be rejected.
-   URN comparison is case-insensitive per the IANA registration; the
-   canonical form is lowercase.
+   syntactically (every checksum also matches the location production).
+   The distinction is *semantic*: a checksum is a member of the 63-word
+   checksum vocabulary, which is disjoint from every supported BIP-39
+   wordlist.  A parser therefore treats a trailing word as the terminal
+   checksum if and only if it belongs to that vocabulary.  For the
+   English wordlist every location word also matches the narrower
+   production 3*8lower.  The altitude value is signed metres above the
+   WGS-84 ellipsoid (see Section 10) and MUST be within [-30000, 30000];
+   values outside that range MUST be rejected.  URN comparison is case-
+   insensitive per the IANA registration; the canonical form is
+   lowercase.
 
 12.  Security Considerations
 
@@ -2039,6 +2066,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    SayWhere phrases encode precise geographic locations and can reveal
    sensitive information about individuals' whereabouts.  Privacy
    considerations include:
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 37]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
 
    *  *Data Minimization*: Implementations SHOULD NOT log or store
       phrases without explicit user consent
@@ -2066,14 +2100,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    SayWhere provides two layers of error detection (per-word LSB parity
    and optional terminal checksum), but neither provides security:
 
-
-
-
-O'Connor                Expires 22 December 2026               [Page 37]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    *  *No Authentication*: Checksums do NOT provide cryptographic
       authentication or integrity protection
 
@@ -2086,8 +2112,9 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *  *Malicious Modification*: An attacker can easily generate valid
       phrases with correct checksums for arbitrary locations
 
-   *  *Limited Entropy*: Terminal checksum uses only 5 bits (32 values
-      per method), providing ~3% false negative rate
+   *  *Limited Entropy*: Terminal checksum provides only about 5 bits
+      (32 CRC-8 values or 31 additive values), giving a ~3% false
+      negative rate
 
    The terminal checksum is designed for *error detection*
    (communication integrity), not *security* (adversarial protection).
@@ -2095,6 +2122,13 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Applications requiring authenticated location assertions should
    implement additional cryptographic signatures or message
    authentication codes.
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 38]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
 
 12.3.  Wordlist Integrity
 
@@ -2122,14 +2156,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    Implementations should protect against resource exhaustion:
 
-
-
-
-O'Connor                Expires 22 December 2026               [Page 38]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    *  *Rate Limiting*: Implementations SHOULD rate-limit encoding/
       decoding operations, particularly in network-facing services
 
@@ -2139,19 +2165,27 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    *  *Early Validation*: Invalid input SHOULD be rejected early in
       processing to avoid expensive computation
 
-12.5.  Intellectual Property Considerations
+13.  Intellectual Property Considerations
 
    The authors are aware of proprietary word-based geocoding systems,
    including methods patented by What3Words Limited (for example
    WO2014170646A1, priority 2013-04-19, and related national patents).
-   This section is an informational disclosure under RFC 8179.  It is
-   not legal advice and makes no assertion about the validity, scope, or
-   applicability of any third-party right.
+   This section is an informational disclosure in the spirit of
+   [RFC8179].  It is not legal advice and makes no assertion about the
+   validity, scope, or applicability of any third-party right.
 
    SayWhere is built on prior art that predates those filings -- geohash
    spatial indexing (Niemeyer, 2008) -- combined with the openly
    published BIP-39 wordlist (2013).  Its encoding pipeline (coordinates
    -> geohash string -> independent 2-character chunks -> words) differs
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 39]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
    from the cell-grid / single-integer / shuffle methods described in
    the known patents, most visibly in that SayWhere is hierarchical and
    variable-length (1-6 words, prefix-preserving) rather than fixed-
@@ -2176,16 +2210,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
                                  Table 4
 
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 39]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
    This document also serves as a *defensive publication* of that
    combination (geohash indexing + BIP-39 encoding + hierarchical
    variable-length phrases with prefix preservation + per-word parity
@@ -2194,11 +2218,11 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    Implementers deploying SayWhere commercially in jurisdictions where
    word-based geocoding patents exist SHOULD obtain their own freedom-
-   to-operate analysis from qualified patent counsel.  Per RFC 8179, the
-   IETF takes no position on the validity or applicability of any
+   to-operate analysis from qualified patent counsel.  Per [RFC8179],
+   the IETF takes no position on the validity or applicability of any
    claimed intellectual property right.
 
-13.  IANA Considerations
+14.  IANA Considerations
 
    This section follows the guidelines in [RFC8126] for IANA
    considerations sections.
@@ -2210,11 +2234,19 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Per [RFC8141] Section 6, the following registration template is
    provided:
 
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 40]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
    Namespace Identifier:  saywhere
 
    Version:  1
 
-   Date:  2026-06-20
+   Date:  2026-07-10
 
    Declared registrant:  SayWhere Contributors
 
@@ -2234,13 +2266,6 @@ Internet-Draft             SayWhere Geocoding                  June 2026
       Each combination of geographic coordinate (latitude, longitude),
       wordlist language, and OPTIONAL altitude field produces a unique
       URN at a given precision.
-
-
-
-O'Connor                Expires 22 December 2026               [Page 40]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    Identifier persistence considerations:  SayWhere URNs remain valid
       and decodable as long as the corresponding wordlist version is
@@ -2264,6 +2289,15 @@ Internet-Draft             SayWhere Geocoding                  June 2026
       strings.
 
    Conformance with URN Syntax:  SayWhere URNs conform to the URN syntax
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 41]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
       specified in [RFC8141].  The syntax is formally defined using ABNF
       in Section 11 of this document.
 
@@ -2279,24 +2313,11 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    altitude uses metres on the WGS-84 datum per [RFC5870], so no units
    registry is required.
 
-14.  Implementation Guidance
+15.  Implementation Guidance
 
-14.1.  Performance Optimization
+15.1.  Performance Optimization
 
    *In-Memory Wordlist:*
-
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 41]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
 
    # Load wordlist(s) once at startup
    wordlist = load_wordlist("saywhere-en-v1.0.0.json")
@@ -2311,7 +2332,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    # Use for O(1) lookups during encoding/decoding
 
-14.2.  Testing Requirements
+15.2.  Testing Requirements
 
    Implementations MUST pass:
 
@@ -2325,6 +2346,14 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    5.  Error handling tests (both parity and checksum errors)
 
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 42]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
    6.  Boundary condition tests (poles, dateline, altitude extremes)
 
    7.  Altitude round-trip tests (metres, including sub-metre and
@@ -2333,7 +2362,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    8.  Checksum error detection tests (substitution, omission,
        transposition)
 
-14.3.  Reference Implementation
+15.3.  Reference Implementation
 
    A reference implementation in Scheme (Guile) is available for testing
    and validation purposes.  This implementation is provided as an
@@ -2347,14 +2376,7 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    Implementations in other languages that pass the test vectors in
    Appendix B are considered conformant.
 
-
-
-O'Connor                Expires 22 December 2026               [Page 42]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
-
-14.4.  Web Application Demo
+15.4.  Web Application Demo
 
    An interactive web application is available for exploring SayWhere
    encoding and decoding:
@@ -2379,36 +2401,31 @@ Internet-Draft             SayWhere Geocoding                  June 2026
 
    *  Test error detection capabilities
 
-15.  References
+16.  References
 
-15.1.  Normative References
 
-   [RFC8141]  Saint-Andre, P. and J. Klensin, "Uniform Resource Names
-              (URNs)", RFC 8141, DOI 10.17487/RFC8141, April 2017,
-              <https://www.rfc-editor.org/rfc/rfc8141>.
+
+O'Connor                 Expires 11 January 2027               [Page 43]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
+
+16.1.  Normative References
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,
               DOI 10.17487/RFC2119, March 1997,
               <https://www.rfc-editor.org/rfc/rfc2119>.
 
+   [RFC8141]  Saint-Andre, P. and J. Klensin, "Uniform Resource Names
+              (URNs)", RFC 8141, DOI 10.17487/RFC8141, April 2017,
+              <https://www.rfc-editor.org/rfc/rfc8141>.
+
    [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
               2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
               May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
 
-15.2.  Informative References
-
-
-
-
-
-
-
-
-O'Connor                Expires 22 December 2026               [Page 43]
-
-Internet-Draft             SayWhere Geocoding                  June 2026
-
+16.2.  Informative References
 
    [BIP39]    Palatinus, M., Rusnak, P., Voisine, A., and S. Bowe, "BIP
               0039: Mnemonic code for generating deterministic keys",
@@ -2419,30 +2436,44 @@ Internet-Draft             SayWhere Geocoding                  June 2026
    [GEOHASH]  Niemeyer, G., "Geohash", 2008,
               <https://en.wikipedia.org/wiki/Geohash>.
 
+   [GEOWORDS] mfrank, "GeoWords", n.d.,
+              <https://mfrank.codeberg.page/GeoWords>.
+
    [RFC3552]  Rescorla, E. and B. Korver, "Guidelines for Writing RFC
               Text on Security Considerations", RFC 3552, BCP 72, July
               2003, <https://www.rfc-editor.org/info/rfc3552>.
-
-   [RFC7258]  Farrell, S. and H. Tschofenig, "Pervasive Monitoring Is an
-              Attack", RFC 7258, BCP 188, May 2014,
-              <https://www.rfc-editor.org/info/rfc7258>.
 
    [RFC5870]  Mayrhofer, A. and C. Spanring, "A Uniform Resource
               Identifier for Geographic Locations ('geo' URI)",
               RFC 5870, June 2010,
               <https://www.rfc-editor.org/info/rfc5870>.
 
+   [RFC7258]  Farrell, S. and H. Tschofenig, "Pervasive Monitoring Is an
+              Attack", RFC 7258, BCP 188, May 2014,
+              <https://www.rfc-editor.org/info/rfc7258>.
+
    [RFC7946]  Butler, H., Daly, M., Doyle, A., Gillies, S., Hagen, S.,
               and T. Schaub, "The GeoJSON Format", RFC 7946, August
               2016, <https://www.rfc-editor.org/info/rfc7946>.
+
+
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 44]
+
+Internet-Draft             SayWhere Geocoding                  July 2026
+
 
    [RFC8126]  Cotton, M., Leiba, B., and T. Narten, "Guidelines for
               Writing an IANA Considerations Section in RFCs", RFC 8126,
               BCP 26, June 2017,
               <https://www.rfc-editor.org/info/rfc8126>.
 
-   [GEOWORDS] mfrank, "GeoWords", n.d.,
-              <https://mfrank.codeberg.page/GeoWords>.
+   [RFC8179]  Bradner, S. and J. Contreras, "Intellectual Property
+              Rights in IETF Technology", RFC 8179, BCP 79, May 2017,
+              <https://www.rfc-editor.org/info/rfc8179>.
 
 Appendix A.  Geohash Algorithm Details
 
@@ -2461,9 +2492,34 @@ A.1.  Encoding Pseudocode
 
 
 
-O'Connor                Expires 22 December 2026               [Page 44]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+O'Connor                 Expires 11 January 2027               [Page 45]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    FUNCTION geohash_encode(latitude, longitude, precision):
@@ -2517,9 +2573,9 @@ B.1.1.  Test Case 1: New York City
 
 
 
-O'Connor                Expires 22 December 2026               [Page 45]
+O'Connor                 Expires 11 January 2027               [Page 46]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
  Input:
@@ -2573,9 +2629,9 @@ B.1.3.  Test Case 3: Equator Crossing
 
 
 
-O'Connor                Expires 22 December 2026               [Page 46]
+O'Connor                 Expires 11 January 2027               [Page 47]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    Input:
@@ -2629,12 +2685,12 @@ B.1.4.  Test Case 4: With Terminal Checksum
 
 
 
-O'Connor                Expires 22 December 2026               [Page 47]
+O'Connor                 Expires 11 January 2027               [Page 48]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
-B.1.5.  Test Case 6: Additive (manual) Terminal Checksum
+B.1.5.  Test Case 5: Additive (manual) Terminal Checksum
 
 Input:
   location_phrase: "grape.column.hip"
@@ -2649,9 +2705,9 @@ Input:
   Full phrase: "grape.column.hip.tremor"
 
 Validation:
-  - Decoding detects "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
+  - "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
   - Therefore the additive checksum is computed, not the CRC-8 ✓
-  - Computes additive checksum for ["grape","column","hip"] -> "tremor" ✓
+  - Additive checksum for ["grape","column","hip"] -> "tremor" ✓
 
 Transposition Test (the case plain letter-summing cannot detect):
   Corrupted: "grape.hip.column.tremor"
@@ -2666,13 +2722,13 @@ Residual False Negative (the ~1-in-31 case, shown deliberately):
   Corrupted: "column.grape.hip.tremor"
   Expected additive: 1x78 + 2x47 + 3x33 = 271, 271 % 31 = 23 -> "tremor"
   "tremor" == "tremor", error NOT detected
-  (sum("column") - sum("grape") = 31, so the swap shifts the index by 0 mod 31)
+  (sum("column") - sum("grape") = 31, so the index shifts by 0 mod 31)
 
 Method Independence:
   The same location with a CRC-8 checksum is "grape.column.hip.hermit".
   Both phrases are valid; the trailing word selects the method.
 
-B.1.6.  Test Case 5: Boundary Coordinates
+B.1.6.  Test Case 6: Boundary Coordinates
 
    These vectors pin the geohash tie-break rule (strict greater-than,
    on-midpoint to the lower half) from Appendix A.  All are precision 3
@@ -2685,9 +2741,9 @@ B.1.6.  Test Case 5: Boundary Coordinates
 
 
 
-O'Connor                Expires 22 December 2026               [Page 48]
+O'Connor                 Expires 11 January 2027               [Page 49]
 
-Internet-Draft             SayWhere Geocoding                  June 2026
+Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    (  0.0,    0.0)  geohash "7zzzzz"  ->  divert.zone.zone
@@ -2741,4 +2797,4 @@ Author's Address
 
 
 
-O'Connor                Expires 22 December 2026               [Page 49]
+O'Connor                 Expires 11 January 2027               [Page 50]

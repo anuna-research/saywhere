@@ -1,5 +1,6 @@
 ---
 stand_alone: true
+v: 3
 ipr: trust200902
 cat: info
 submissiontype: independent
@@ -13,7 +14,7 @@ kw:
   - coordinates
   - geohash
   - BIP-39
-date: 2026-06-20
+date: 2026-07-10
 author:
   - name: Hugo O'Connor
     org: Anuna Research Pty Ltd
@@ -108,6 +109,17 @@ informative:
       BCP: 26
     target: https://www.rfc-editor.org/info/rfc8126
 
+  RFC8179:
+    title: "Intellectual Property Rights in IETF Technology"
+    author:
+      - name: S. Bradner
+      - name: J. Contreras
+    date: 2017-05
+    seriesinfo:
+      RFC: 8179
+      BCP: 79
+    target: https://www.rfc-editor.org/info/rfc8179
+
   GEOWORDS:
     title: "GeoWords"
     author:
@@ -127,7 +139,7 @@ Geographic coordinates (latitude, longitude) are precise but difficult to commun
 
 This challenge becomes critical in natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
+Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency, and require a centralized service to resolve word phrases, creating a single point of failure that is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
 
 The design goals for SayWhere are:
 
@@ -209,7 +221,7 @@ The encoding process transforms geographic coordinates into word phrases through
 4. Parity calculation: Add 1-bit LSB parity to each chunk
 5. Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
 6. Phrase assembly: Join location words with dots for hierarchical structure
-7. Optional: Compute and append CRC-8 terminal checksum word from 32-word vocabulary
+7. Optional: Compute and append a CRC-8 terminal checksum word from the 32-word CRC-8 vocabulary
 
 ## Decoding Pipeline
 
@@ -298,7 +310,7 @@ a future revision.
 
 **Key Insight:** The 2,048-word BIP-39 vocabulary provides sufficient combinations for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space.
 
-**Extensibility (non-normative):** The hierarchical encoding pattern generalizes beyond 6 words as measurement devices and positioning technologies improve: each additional word adds approximately 2 geohash characters of precision while preserving the prefix relationship with shorter phrases. A future revision MAY raise the conformance ceiling above 6 words; until then, the 1-6 word range defined above is authoritative.
+**Extensibility (non-normative):** The hierarchical encoding pattern generalizes beyond 6 words as measurement devices and positioning technologies improve: each additional word adds approximately 2 geohash characters of precision while preserving the prefix relationship with shorter phrases. A future revision may raise the conformance ceiling above 6 words; until then, the 1-6 word range defined above is authoritative.
 
 # Wordlist Specification
 
@@ -308,7 +320,7 @@ SayWhere uses the BIP-39 mnemonic wordlist {{BIP39}} as its standard wordlist. T
 
 - **Size:** Exactly 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 parity bit
 - **Battle-tested:** Used by millions in cryptocurrency wallets since 2013
-- **Multilingual:** Official wordlists in 9 languages
+- **Multilingual:** Official wordlists in 10 languages
 - **Widely distributed:** BIP-39 wordlists are embedded in countless applications and hardware devices worldwide, ensuring availability and consistency
 - **Open source:** No licensing restrictions
 - **Existing ecosystem:** Libraries available in all major languages
@@ -340,12 +352,23 @@ file SHOULD carry their own published digest; the reference distribution of
 A compliant wordlist MUST satisfy these criteria:
 
 1. **Size:** Exactly 2,048 words (index 0 to 2,047)
-2. **Character Set:** Lowercase ASCII letters [a-z] only
-3. **Length:** Each word 3-8 characters (BIP-39 standard)
-4. **Uniqueness:** No duplicate words
-5. **Ordering:** Stable ordering (indices never change within a version)
-6. **Phonetic Distinctness:** First 4 letters must be unique (BIP-39 property)
-7. **Family-Friendly:** No profanity or offensive terms
+2. **Uniqueness:** No duplicate words
+3. **Ordering:** Stable ordering (indices never change within a version)
+4. **Family-Friendly:** No profanity or offensive terms
+
+The canonical English wordlist additionally satisfies these BIP-39 properties,
+which implementations MAY rely on when the language is `en`:
+
+1. **Character Set:** Lowercase ASCII letters [a-z] only
+2. **Length:** Each word 3-8 characters
+3. **Phonetic Distinctness:** First 4 letters uniquely identify each word
+
+The other official BIP-39 wordlists are used exactly as published and do NOT
+all share these properties: the Spanish and French lists contain words of up
+to 9 and 10 letters respectively, several hundred of which carry diacritics;
+the Japanese, Korean, and Chinese lists are not Latin-script at all (each
+Chinese word is a single ideograph). See {{urn-format}} for how words outside
+the ASCII range are represented in a URN.
 
 ## File Format
 
@@ -592,6 +615,9 @@ word_count = length(words)
 IF word_count < 1 OR word_count > 6:
     RAISE ERROR "Bad phrase length: must be 1-6 location words"
 
+# Fast-path format check. The bounds shown are those of the English
+# wordlist; other languages use the bounds of the wordlist in use.
+# The authoritative check is wordlist membership (Step 2).
 FOR each word IN words:
     IF NOT is_lowercase_alphabetic(word):
         RAISE ERROR "Invalid word format"
@@ -842,8 +868,9 @@ pilgrim, triad, orchid, tuxedo, outpost, pendant, hermit, surplus
 
 ~~~~
 # indices 0-15
-chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet, mantis,
-shipyard, pretzel, fathom, stampede, tantrum, plankton, sawdust, tapestry
+chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet,
+mantis, shipyard, pretzel, fathom, stampede, tantrum, plankton,
+sawdust, tapestry
 
 # indices 16-30
 stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
@@ -853,7 +880,7 @@ helix, stigma, remnant, nutmeg, anvil, cadence, trinket
 Every one of these 63 words satisfies the selection criteria below, which are
 mechanically checked; see "Vocabulary Selection".
 
-**Language independence:** Both checksum vocabularies are the **same 64 English
+**Language independence:** Both checksum vocabularies are the **same 63 English
 words above regardless of the location-word language**. This keeps the checksum
 auto-detection rule simple and uniform across languages. A localized checksum
 vocabulary is NOT defined by this document.
@@ -1024,7 +1051,8 @@ FUNCTION encode_with_checksum(latitude, longitude, num_words):
     # Standard hierarchical encoding
     location_words = encode_location(latitude, longitude, num_words)
 
-    # Compute terminal checksum (CRC-8 is canonical; emits a CHECKSUM_CRC_32 word)
+    # Compute terminal checksum (CRC-8 is canonical; emits a
+    # CHECKSUM_CRC_32 word)
     checksum_word = compute_terminal_checksum_crc8(location_words)
 
     # Append checksum
@@ -1056,9 +1084,11 @@ FUNCTION decode_with_checksum_detection(phrase):
         # The vocabulary the word belongs to identifies the method.
         # The two are disjoint, so exactly one branch applies.
         IF provided_checksum IN CHECKSUM_CRC_32:
-            expected_checksum = compute_terminal_checksum_crc8(location_words)
+            expected_checksum =
+                compute_terminal_checksum_crc8(location_words)
         ELSE:
-            expected_checksum = compute_terminal_checksum_additive(location_words)
+            expected_checksum =
+                compute_terminal_checksum_additive(location_words)
         END IF
 
         # Validate against that method only
@@ -1148,9 +1178,11 @@ STEP 1: Letter values
         a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
         j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
         s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
-STEP 2: For each LOCATION word, add the values of all its letters
-STEP 3: Multiply each word-sum by that word's position (1st=1, 2nd=2, 3rd=3 ...)
-STEP 4: Add those products, subtracting 31 whenever the running total is 31 or more
+STEP 2: For each LOCATION word, add the values of all its letters;
+        you may subtract 31 whenever a sum reaches 31 to keep it small
+STEP 3: Multiply each word-sum by its position (1st=1, 2nd=2 ...)
+STEP 4: Add the products, subtracting 31 whenever the total
+        reaches 31 or more
 STEP 5: The remainder (0-30) is the checksum index; look it up
 
    0 chestnut  8 shipyard 16 stardust 24 helix
@@ -1163,8 +1195,13 @@ STEP 5: The remainder (0-30) is the checksum index; look it up
    7 mantis   15 tapestry 23 tremor
 ~~~~
 
-Reducing as you go (Step 4) keeps every running total below 62, so the
-computation never requires long division.
+Subtracting 31 may be done at any point without changing the result, because
+every operation is modular. Reducing each word-sum as it is built (Step 2)
+keeps word-sums below 31, products at or below 180, and running totals below 211,
+so the computation never requires long division — only addition and repeated
+subtraction of 31. The worked example below uses unreduced sums; the reduced
+route (grape 47→16, column 78→16, hip 33→2, giving 1x16 + 2x16 + 3x2 = 54 →
+23) reaches the same index.
 
 **Worked example ("grape.column.hip"):**
 
@@ -1184,8 +1221,8 @@ compute the CRC-8; seeing "tremor" it knows to compute the additive checksum.
 each word is weighted by its position:
 
 ~~~~
-grape.hip.column : 1x47 + 2x33 + 3x78 = 347   347 MOD 31 =  6 -> "garnet"
-hip.column.grape : 1x33 + 2x78 + 3x47 = 330   330 MOD 31 = 20 -> "tarmac"
+grape.hip.column : 1x47 + 2x33 + 3x78 = 347  MOD 31 =  6 -> "garnet"
+hip.column.grape : 1x33 + 2x78 + 3x47 = 330  MOD 31 = 20 -> "tarmac"
 ~~~~
 
 Neither equals "tremor", so both transpositions are detected.
@@ -1315,21 +1352,34 @@ urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 ## Components
 
 - `urn:saywhere` - Namespace identifier (fixed)
-- `{language}` - Language tag (BCP 47): a 2-letter ISO 639-1 code, optionally
+- `{lang}` - Language tag (BCP 47): a 2-letter ISO 639-1 code, optionally
   with a script subtag for languages that need it, e.g. `en`, `es`, `fr`, `it`,
   `ja`, `ko`, `cs`, `pt`, `zh-hans`, `zh-hant`. A bare ISO 639-1 code cannot
   distinguish Simplified from Traditional Chinese, so the script subtag is
   REQUIRED for those.
 - `{word1}.{word2}.…` - One to six BIP-39 location words
-- `{checksum}` - OPTIONAL terminal checksum word (from either 32-word vocabulary)
+- `{checksum}` - OPTIONAL terminal checksum word, from the 63-word checksum
+  vocabulary (32 CRC-8 words or 31 additive words; see {{checksum-computation}})
 - `{altitude}` - OPTIONAL signed altitude in metres above the WGS-84 ellipsoid
   (with an OPTIONAL two-digit fraction), per {{RFC5870}}. See
   {{altitude-support}}.
 
-The terminal checksum, when present, MUST be from the 32-word checksum
-vocabulary, which is disjoint from the location wordlist. This is what lets a
-parser decide whether the final word of a phrase is a location word or the
-terminal checksum.
+The terminal checksum, when present, MUST be from the 63-word checksum
+vocabulary, which is disjoint from every supported location wordlist. This is
+what lets a parser decide whether the final word of a phrase is a location
+word or the terminal checksum.
+
+## Non-ASCII Location Words
+
+URN syntax ({{RFC8141}}) permits only a subset of ASCII. Location words drawn
+from wordlists that contain characters outside `a-z` (accented Latin words in
+the Spanish and French lists; all words in the Japanese, Korean, and Chinese
+lists) MUST be normalized to Unicode Normalization Form C (NFC) and then
+percent-encoded as UTF-8 octets, as required by {{RFC8141}}. Words consisting
+entirely of `a-z` are written literally. The NFC step matches the lexical
+equivalence rule in the IANA registration; note that BIP-39 publishes its
+wordlists in decomposed form (NFKD), so implementations MUST normalize before
+comparing or encoding.
 
 ## Examples
 
@@ -1349,11 +1399,16 @@ urn:saywhere:en:grape.column.hip.hermit:60.5
 # Underground: 15 metres below the ellipsoid
 urn:saywhere:en:grape.column.hip.hermit:-15
 
-# Spanish location words (no checksum)
-urn:saywhere:es:manzana.montana.atardecer
+# Spanish location words (no checksum): same cell as "kit.puzzle"
+urn:saywhere:es:lanza.pelea
 
-# French location words (no checksum) with altitude 15 m
-urn:saywhere:fr:pomme.montagne.coucher:15
+# French location words (no checksum) with altitude 15 m:
+# same cell as "grape.column.hip"
+urn:saywhere:fr:feutre.chaleur.franchir:15
+
+# Spanish word with a diacritic, NFC + percent-encoded (célebre):
+# same cell as "grape.column.hip"
+urn:saywhere:es:gozar.c%C3%A9lebre.hielo
 ~~~~
 
 The checksum vocabularies are language-independent (the same 63 English words). A non-English phrase that carries a terminal
@@ -1372,8 +1427,13 @@ language     = 2lower [ "-" 4lower ]
 
 ; phrase: 1 to 6 location words, optional trailing checksum word
 phrase       = location *5( "." location ) [ "." checksum ]
-location     = 3*8lower            ; a BIP-39 word
-checksum     = 4*8lower            ; a terminal checksum word
+location     = 1*24wchar          ; a word from the language wordlist
+checksum     = 4*8lower           ; a terminal checksum word
+
+; non-ASCII wordlist characters are NFC-normalized UTF-8,
+; percent-encoded per RFC 8141
+wchar        = lower / pct-encoded
+pct-encoded  = "%" HEXDIG HEXDIG
 
 ; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
 ; Value MUST be within [-30000, 30000].
@@ -1381,13 +1441,16 @@ altitude     = [ "-" ] 1*5DIGIT [ "." 1*2DIGIT ]
 
 lower        = %x61-7A             ; lowercase a-z
 DIGIT        = %x30-39             ; 0-9
+HEXDIG       = DIGIT / %x41-46 / %x61-66   ; 0-9, A-F, a-f
 ~~~~
 
 The grammar deliberately cannot distinguish `location` from `checksum`
-syntactically (both are runs of lowercase letters). The distinction is **semantic**:
-a `checksum` is a member of the 63-word checksum vocabulary, which is disjoint
-from every supported BIP-39 wordlist. A parser therefore treats a trailing word
-as the terminal checksum if and only if it belongs to that vocabulary. The
+syntactically (every `checksum` also matches the `location` production). The
+distinction is **semantic**: a `checksum` is a member of the 63-word checksum
+vocabulary, which is disjoint from every supported BIP-39 wordlist. A parser
+therefore treats a trailing word as the terminal checksum if and only if it
+belongs to that vocabulary. For the English wordlist every location word also
+matches the narrower production `3*8lower`. The
 `altitude` value is signed metres above the WGS-84 ellipsoid (see
 {{altitude-support}}) and MUST be within [-30000, 30000]; values outside that
 range MUST be rejected. URN comparison is case-insensitive per the IANA
@@ -1417,7 +1480,7 @@ SayWhere provides two layers of error detection (per-word LSB parity and optiona
 - **Accidental Errors Only**: Checksums ONLY detect accidental transmission/transcription errors, not deliberate tampering
 - **Not Security Critical**: Do not rely on checksums for security-critical applications requiring authenticated location data
 - **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums for arbitrary locations
-- **Limited Entropy**: Terminal checksum uses only 5 bits (32 values per method), providing ~3% false negative rate
+- **Limited Entropy**: Terminal checksum provides only about 5 bits (32 CRC-8 values or 31 additive values), giving a ~3% false negative rate
 
 The terminal checksum is designed for **error detection** (communication integrity), not **security** (adversarial protection).
 
@@ -1442,13 +1505,14 @@ Implementations should protect against resource exhaustion:
 - **Batch Size Limits**: Batch operations SHOULD enforce maximum size limits to prevent memory exhaustion
 - **Early Validation**: Invalid input SHOULD be rejected early in processing to avoid expensive computation
 
-## Intellectual Property Considerations
+# Intellectual Property Considerations
 
 The authors are aware of proprietary word-based geocoding systems, including
 methods patented by What3Words Limited (for example WO2014170646A1, priority
 2013-04-19, and related national patents). This section is an informational
-disclosure under RFC 8179. It is not legal advice and makes no assertion about
-the validity, scope, or applicability of any third-party right.
+disclosure in the spirit of {{RFC8179}}. It is not legal advice and makes no
+assertion about the validity, scope, or applicability of any third-party
+right.
 
 SayWhere is built on prior art that predates those filings -- geohash spatial
 indexing (Niemeyer, 2008) -- combined with the openly published BIP-39 wordlist
@@ -1473,7 +1537,7 @@ reference implementation is released under the GNU GPL v3.
 
 Implementers deploying SayWhere commercially in jurisdictions where word-based
 geocoding patents exist SHOULD obtain their own freedom-to-operate analysis from
-qualified patent counsel. Per RFC 8179, the IETF takes no position on the
+qualified patent counsel. Per {{RFC8179}}, the IETF takes no position on the
 validity or applicability of any claimed intellectual property right.
 
 # IANA Considerations
@@ -1492,7 +1556,7 @@ Version:
 : 1
 
 Date:
-: 2026-06-20
+: 2026-07-10
 
 Declared registrant:
 : SayWhere Contributors
@@ -1748,7 +1812,7 @@ Error Detection Test:
   Validation fails, error detected ✓
 ~~~~
 
-### Test Case 6: Additive (manual) Terminal Checksum
+### Test Case 5: Additive (manual) Terminal Checksum
 
 ~~~~
 Input:
@@ -1764,9 +1828,9 @@ Input:
   Full phrase: "grape.column.hip.tremor"
 
 Validation:
-  - Decoding detects "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
+  - "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
   - Therefore the additive checksum is computed, not the CRC-8 ✓
-  - Computes additive checksum for ["grape","column","hip"] -> "tremor" ✓
+  - Additive checksum for ["grape","column","hip"] -> "tremor" ✓
 
 Transposition Test (the case plain letter-summing cannot detect):
   Corrupted: "grape.hip.column.tremor"
@@ -1781,14 +1845,14 @@ Residual False Negative (the ~1-in-31 case, shown deliberately):
   Corrupted: "column.grape.hip.tremor"
   Expected additive: 1x78 + 2x47 + 3x33 = 271, 271 % 31 = 23 -> "tremor"
   "tremor" == "tremor", error NOT detected
-  (sum("column") - sum("grape") = 31, so the swap shifts the index by 0 mod 31)
+  (sum("column") - sum("grape") = 31, so the index shifts by 0 mod 31)
 
 Method Independence:
   The same location with a CRC-8 checksum is "grape.column.hip.hermit".
   Both phrases are valid; the trailing word selects the method.
 ~~~~
 
-### Test Case 5: Boundary Coordinates
+### Test Case 6: Boundary Coordinates
 
 These vectors pin the geohash tie-break rule (strict greater-than, on-midpoint
 to the lower half) from {{geohash-appendix}}. All are precision 3 (6 geohash
