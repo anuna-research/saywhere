@@ -402,7 +402,9 @@ class SayWhereDecoder {
  * Map (lazy Leaflet)
  * ============================================================ */
 const PRECISION_LABELS = ['Regional', 'Metro', 'Neighborhood', 'Street', 'Door', 'Precise'];
-const PRECISION_SIZES = ['~630 km', '~156 km', '~610 m', '~19 m', '~5 m', '~1.5 m'];
+// Average cell size per word count (geometric mean of the geohash cell
+// dimensions), matching the precision table in the IETF draft.
+const PRECISION_SIZES = ['~900 km', '~28 km', '~900 m', '~27 m', '~90 cm', '~2.7 cm'];
 const ZOOM_FOR_PRECISION = { 1: 5, 2: 8, 3: 12, 4: 15, 5: 17, 6: 19 };
 
 /* ---- Wayfinding helpers (great-circle distance + initial bearing) ---- */
