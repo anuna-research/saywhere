@@ -44,8 +44,8 @@ pub enum SaywhereError {
         provided: String,
     },
 
-    #[error("altitude units out of range {0}: must be in [-1000, 10000]")]
-    AltitudeUnitsOutOfRange(i32),
+    #[error("invalid altitude format: {0}")]
+    InvalidAltitudeFormat(String),
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),

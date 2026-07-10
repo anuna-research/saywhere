@@ -1,16 +1,16 @@
 use crate::checksum::{
-    compute_terminal_checksum_crc8, compute_word_with_parity, extract_chunk_from_word_index,
-    is_checksum_word, validate_terminal_checksum, validate_word_parity, ChecksumValidation,
-    CHECKSUM_32,
+    compute_terminal_checksum_crc8, compute_word_with_parity, expected_checksum_word,
+    extract_chunk_from_word_index, is_checksum_word, validate_terminal_checksum,
+    validate_word_parity, ChecksumValidation, CHECKSUM_CRC_32,
 };
 use crate::error::{Result, SaywhereError};
 use crate::geohash::{base32_char_to_index, base32_index_to_char, geohash_decode, geohash_encode};
 use crate::wordlist::Wordlist;
 
-// Altitude constants per Section 12
-const DEFAULT_ALTITUDE_STEP: f64 = 3.0;
-const MIN_ALTITUDE_UNITS: i32 = -1000;
-const MAX_ALTITUDE_UNITS: i32 = 10000;
+// Altitude is signed metres above the WGS-84 ellipsoid (spec "Altitude Support").
+// There is deliberately no unit/step system: the value on the wire is always metres.
+const MIN_ALTITUDE_METRES: f64 = -30000.0;
+const MAX_ALTITUDE_METRES: f64 = 30000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Coordinates {
@@ -29,7 +29,7 @@ pub struct Bounds {
     pub alt_max: f64,
 }
 
-/// Result of decoding a SayWhere phrase (Section 6.1).
+/// Result of decoding a SayWhere phrase (spec "Decoding Algorithm").
 #[derive(Debug, Clone)]
 pub struct DecodeResult {
     pub coordinates: Coordinates,
@@ -38,8 +38,8 @@ pub struct DecodeResult {
     pub wordlist_version: String,
     /// Whether a terminal checksum was present and valid.
     pub checksum_valid: Option<ChecksumValidation>,
-    /// Altitude units (if altitude component was present in the phrase).
-    pub altitude_units: Option<i32>,
+    /// Altitude in metres above the WGS-84 ellipsoid, if the phrase carried one.
+    pub altitude_metres: Option<f64>,
 }
 
 fn validate_coordinates(lat: f64, lon: f64, alt: f64) -> Result<()> {
@@ -103,10 +103,10 @@ pub fn encode_hierarchical(
     Ok(phrases)
 }
 
-/// Encode coordinates with terminal checksum appended (Section 5.3).
+/// Encode coordinates with terminal checksum appended (spec "Optional Terminal Checksum").
 ///
 /// Returns a single phrase at the given precision with the CRC-8 checksum word appended.
-/// Example: `"grape.column.hip.toad"` (3 location words + 1 checksum word).
+/// Example: `"grape.column.hip.hermit"` (3 location words + 1 checksum word).
 pub fn encode_with_checksum(
     latitude: f64,
     longitude: f64,
@@ -118,44 +118,70 @@ pub fn encode_with_checksum(
     let location_words: Vec<&str> = location_phrase.split('.').collect();
 
     let checksum_index = compute_terminal_checksum_crc8(&location_words, wordlist)?;
-    let checksum_word = CHECKSUM_32[checksum_index as usize];
+    let checksum_word = CHECKSUM_CRC_32[checksum_index as usize];
 
     Ok(format!("{location_phrase}.{checksum_word}"))
 }
 
-/// Encode altitude to unitless integer (Section 12).
+/// Parse the altitude component of a phrase: signed metres above the WGS-84
+/// ellipsoid, with an optional fraction of at most two digits.
 ///
-/// `altitude_meters`: altitude in meters
-/// `step_size`: meters per unit (default 3.0m for buildings)
-///
-/// Returns altitude units as a signed integer.
-pub fn encode_altitude(altitude_meters: f64, step_size: f64) -> Result<i32> {
-    let units = (altitude_meters / step_size).round() as i32;
-    if !(MIN_ALTITUDE_UNITS..=MAX_ALTITUDE_UNITS).contains(&units) {
-        return Err(SaywhereError::AltitudeUnitsOutOfRange(units));
+/// Grammar (spec "Parsing Grammar"): `[ "-" ] 1*5DIGIT [ "." 1*2DIGIT ]`
+pub fn parse_altitude_metres(s: &str) -> Result<f64> {
+    let invalid = || SaywhereError::InvalidAltitudeFormat(s.to_string());
+
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    let (int_part, frac_part) = match digits.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (digits, None),
+    };
+
+    let is_digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+    if !is_digits(int_part) || int_part.len() > 5 {
+        return Err(invalid());
     }
-    Ok(units)
+    if let Some(f) = frac_part {
+        if !is_digits(f) || f.len() > 2 {
+            return Err(invalid());
+        }
+    }
+
+    let metres: f64 = s.parse().map_err(|_| invalid())?;
+    if !(MIN_ALTITUDE_METRES..=MAX_ALTITUDE_METRES).contains(&metres) {
+        return Err(SaywhereError::AltitudeOutOfRange(metres));
+    }
+    Ok(metres)
 }
 
-/// Decode altitude units back to meters (Section 12).
-pub fn decode_altitude(units: i32, step_size: f64) -> Result<f64> {
-    if !(MIN_ALTITUDE_UNITS..=MAX_ALTITUDE_UNITS).contains(&units) {
-        return Err(SaywhereError::AltitudeUnitsOutOfRange(units));
+/// Render altitude in canonical form: no leading "+", no trailing ".0", at most
+/// two fraction digits (spec "Canonical Form").
+pub fn format_altitude_metres(metres: f64) -> Result<String> {
+    if !(MIN_ALTITUDE_METRES..=MAX_ALTITUDE_METRES).contains(&metres) {
+        return Err(SaywhereError::AltitudeOutOfRange(metres));
     }
-    Ok(units as f64 * step_size)
+    // Round to the two fraction digits the grammar allows, then drop a trailing ".0".
+    let rounded = (metres * 100.0).round() / 100.0;
+    let mut s = format!("{rounded:.2}");
+    while s.ends_with('0') {
+        s.pop();
+    }
+    if s.ends_with('.') {
+        s.pop();
+    }
+    Ok(s)
 }
 
-/// Encode a full SayWhere phrase with optional checksum and altitude (Section 12 URN format).
+/// Encode a full SayWhere phrase with optional checksum and altitude (spec "URN Format").
 ///
-/// Format: `"word1.word2.word3[.checksum][:altitude]"`
+/// Format: `"word1.word2.word3[.checksum][:altitude]"`, where altitude is signed
+/// metres above the WGS-84 ellipsoid.
 pub fn encode_full(
     latitude: f64,
     longitude: f64,
     num_words: usize,
     wordlist: &Wordlist,
     checksum: bool,
-    altitude_meters: Option<f64>,
-    altitude_step: Option<f64>,
+    altitude_metres: Option<f64>,
 ) -> Result<String> {
     let mut phrase = if checksum {
         encode_with_checksum(latitude, longitude, num_words, wordlist)?
@@ -164,10 +190,12 @@ pub fn encode_full(
         phrases[num_words - 1].clone()
     };
 
-    if let Some(alt) = altitude_meters {
-        let step = altitude_step.unwrap_or(DEFAULT_ALTITUDE_STEP);
-        let units = encode_altitude(alt, step)?;
-        phrase = format!("{phrase}:{units}");
+    // Canonical form omits an all-zero altitude rather than writing ":0".
+    match altitude_metres {
+        Some(metres) if metres != 0.0 => {
+            phrase = format!("{phrase}:{}", format_altitude_metres(metres)?);
+        }
+        _ => {}
     }
 
     Ok(phrase)
@@ -242,85 +270,71 @@ fn decode_location_words(words: &[&str], wordlist: &Wordlist) -> Result<DecodeRe
         precision: word_count,
         wordlist_version: "1.0.0".to_string(),
         checksum_valid: None,
-        altitude_units: None,
+        altitude_metres: None,
     })
 }
 
-/// Decode hierarchical SayWhere phrase with checksum detection (Section 6.1).
+/// Decode hierarchical SayWhere phrase with checksum detection (spec "Decoding Algorithm").
 ///
 /// Automatically detects and validates terminal checksum words from the CHECKSUM-32
 /// vocabulary. If the last word is a checksum word, it is separated from the location
 /// words and validated. Returns an error if a checksum word is present but invalid.
 ///
-/// Also handles optional altitude component after colon (Section 12):
-/// `"word1.word2.word3.checksum:altitude"`
+/// Also handles the optional altitude component after a colon, in signed metres
+/// above the WGS-84 ellipsoid: `"word1.word2.word3.checksum:altitude"`
 pub fn decode_hierarchical(
     phrase: &str,
     wordlist: &Wordlist,
 ) -> Result<DecodeResult> {
-    // Section 12: Split off altitude component if present
-    let (word_phrase, altitude_units) = if let Some(colon_pos) = phrase.rfind(':') {
-        let alt_str = &phrase[colon_pos + 1..];
-        let alt_units: i32 = alt_str.parse().map_err(|_| {
-            SaywhereError::InvalidWordFormat(format!("invalid altitude: {alt_str}"))
-        })?;
-        if !(MIN_ALTITUDE_UNITS..=MAX_ALTITUDE_UNITS).contains(&alt_units) {
-            return Err(SaywhereError::AltitudeUnitsOutOfRange(alt_units));
-        }
-        (&phrase[..colon_pos], Some(alt_units))
-    } else {
-        (phrase, None)
+    // Split off the optional altitude component: signed metres above the ellipsoid.
+    let (word_phrase, altitude_metres) = match phrase.rfind(':') {
+        Some(colon_pos) => (
+            &phrase[..colon_pos],
+            Some(parse_altitude_metres(&phrase[colon_pos + 1..])?),
+        ),
+        None => (phrase, None),
     };
 
-    let words: Vec<&str> = word_phrase.split('.').collect();
+    let tokens: Vec<&str> = word_phrase.split('.').collect();
 
-    // Section 6.1: Checksum detection
-    // The last word may be a terminal checksum if it appears in the CHECKSUM-32
-    // vocabulary. Since many CHECKSUM-32 words also appear in BIP-39, we attempt
-    // checksum validation first. If it validates, it's a checksum. If not, we fall
-    // through and treat all words (including the last) as location words.
-    if words.len() >= 2 {
-        let last_word = words[words.len() - 1];
+    // Detect and strip an optional terminal checksum word. CHECKSUM-32 is disjoint
+    // from BIP-39, so a trailing checksum word is never a location word and this
+    // test is unambiguous.
+    //
+    // The checksum MUST be removed before the location-word count is validated,
+    // otherwise a fully-validated 6-word phrase (6 location words + 1 checksum
+    // word = 7 tokens) would be wrongly rejected as too long.
+    let (checksum_word, words) = match tokens.split_last() {
+        Some((last, rest)) if !rest.is_empty() && is_checksum_word(last) => (Some(*last), rest),
+        _ => (None, tokens.as_slice()),
+    };
 
-        if is_checksum_word(last_word) {
-            let location_words = &words[..words.len() - 1];
+    if !(1..=6).contains(&words.len()) {
+        return Err(SaywhereError::InvalidPhraseLength(words.len()));
+    }
 
-            // Only treat as checksum if location_words are in valid range (1-6)
-            if !location_words.is_empty() && location_words.len() <= 6 {
-                // Try to validate — if the location words are valid and checksum matches,
-                // it's a checksummed phrase
-                if let Ok(validation) = validate_terminal_checksum(location_words, last_word, wordlist) {
-                    match validation {
-                        ChecksumValidation::Crc8Valid | ChecksumValidation::SimpleValid => {
-                            let mut result = decode_location_words(location_words, wordlist)?;
-                            result.checksum_valid = Some(validation);
-                            result.altitude_units = altitude_units;
-                            if let Some(units) = altitude_units {
-                                result.coordinates.altitude = units as f64 * DEFAULT_ALTITUDE_STEP;
-                            }
-                            return Ok(result);
-                        }
-                        ChecksumValidation::Invalid => {
-                            // Checksum didn't match — fall through to treat all words
-                            // as location words (the last word is a BIP-39 word that
-                            // happens to also be in CHECKSUM-32)
-                        }
-                    }
-                }
+    // A checksum word that is present but does not validate is an error: the
+    // phrase was corrupted in transit. It is never reinterpreted as a location word.
+    let checksum_valid = match checksum_word {
+        Some(provided) => match validate_terminal_checksum(words, provided, wordlist)? {
+            validation @ (ChecksumValidation::Crc8Valid | ChecksumValidation::SimpleValid) => {
+                Some(validation)
             }
-        }
-    }
+            ChecksumValidation::Invalid => {
+                return Err(SaywhereError::TerminalChecksumFailed {
+                    expected: expected_checksum_word(words, provided, wordlist)?.to_string(),
+                    provided: provided.to_string(),
+                });
+            }
+        },
+        None => None,
+    };
 
-    // No checksum word detected — all words are location words
-    let total_words = words.len();
-    if !(1..=6).contains(&total_words) {
-        return Err(SaywhereError::InvalidPhraseLength(total_words));
-    }
-
-    let mut result = decode_location_words(&words, wordlist)?;
-    result.altitude_units = altitude_units;
-    if let Some(units) = altitude_units {
-        result.coordinates.altitude = units as f64 * DEFAULT_ALTITUDE_STEP;
+    let mut result = decode_location_words(words, wordlist)?;
+    result.checksum_valid = checksum_valid;
+    result.altitude_metres = altitude_metres;
+    if let Some(metres) = altitude_metres {
+        result.coordinates.altitude = metres;
     }
     Ok(result)
 }
@@ -635,28 +649,28 @@ mod tests {
         assert!(lon3 >= result2.bounds.lon_min && lon3 <= result2.bounds.lon_max);
     }
 
-    // === Terminal checksum tests (Section 5.3 / 6.1) ===
+    // === Terminal checksum tests ===
 
     #[test]
     fn encode_nyc_with_checksum() {
         let wl = load_wordlist();
-        // Spec Example 1: grape.column.hip → checksum "seal"
+        // Spec Example 1: grape.column.hip -> checksum "hermit"
         let phrase = encode_with_checksum(40.7128, -74.0060, 3, &wl).unwrap();
-        assert_eq!(phrase, "grape.column.hip.toad");
+        assert_eq!(phrase, "grape.column.hip.hermit");
     }
 
     #[test]
     fn encode_london_2word_with_checksum() {
         let wl = load_wordlist();
-        // Spec Example 2: kit.puzzle → checksum "orange"
+        // Spec Example 2: kit.puzzle -> checksum "burgundy"
         let phrase = encode_with_checksum(51.5074, -0.1278, 2, &wl).unwrap();
-        assert_eq!(phrase, "kit.puzzle.cyan");
+        assert_eq!(phrase, "kit.puzzle.burgundy");
     }
 
     #[test]
     fn decode_with_valid_checksum() {
         let wl = load_wordlist();
-        let result = decode_hierarchical("grape.column.hip.toad", &wl).unwrap();
+        let result = decode_hierarchical("grape.column.hip.hermit", &wl).unwrap();
         assert_eq!(result.precision, 3);
         assert_eq!(result.checksum_valid, Some(ChecksumValidation::Crc8Valid));
         assert!(result.coordinates.latitude >= 40.70 && result.coordinates.latitude <= 40.72);
@@ -664,27 +678,94 @@ mod tests {
     }
 
     #[test]
-    fn decode_with_wrong_checksum_falls_through_to_location() {
+    fn decode_trailing_bip39_word_is_a_location_word() {
         let wl = load_wordlist();
-        // "red" is a checksum word but not the correct one for grape.column.hip.
-        // Since "red" is NOT in BIP-39, this should fail as an unknown word.
-        // But many checksum words ARE in BIP-39 (e.g. "whale", "gold", "eagle").
-        // For those, a wrong checksum falls through to treat all words as location words.
-        let result = decode_hierarchical("grape.column.hip.whale", &wl);
-        // "whale" is in BIP-39 (index 1997), so this decodes as 4 location words
-        assert!(result.is_ok());
-        let r = result.unwrap();
+        // "whale" is a BIP-39 word and (by the disjointness rule) is therefore not
+        // in CHECKSUM-32. It must be read as a fourth location word, not a checksum.
+        let r = decode_hierarchical("grape.column.hip.whale", &wl).unwrap();
         assert_eq!(r.precision, 4);
-        assert!(r.checksum_valid.is_none()); // No checksum validation occurred
+        assert!(r.checksum_valid.is_none());
     }
 
     #[test]
-    fn decode_with_wrong_checksum_not_in_bip39_fails() {
+    fn decode_with_wrong_checksum_is_an_error() {
         let wl = load_wordlist();
-        // "red" is a checksum word but NOT in BIP-39.
-        // Checksum doesn't match, and "red" isn't a valid location word either.
-        let result = decode_hierarchical("grape.column.hip.red", &wl);
-        assert!(result.is_err());
+        // "amber" is a CRC checksum word, but the wrong one for grape.column.hip
+        // ("hermit"). A present-but-invalid checksum means the phrase was corrupted:
+        // it must be rejected, never silently reinterpreted as a location word.
+        let err = decode_hierarchical("grape.column.hip.amber", &wl).unwrap_err();
+        match err {
+            SaywhereError::TerminalChecksumFailed { expected, provided } => {
+                assert_eq!(expected, "hermit");
+                assert_eq!(provided, "amber");
+            }
+            other => panic!("expected TerminalChecksumFailed, got {other:?}"),
+        }
+    }
+
+    /// The trailing word's vocabulary selects the method. "tremor" is the
+    /// additive checksum for grape.column.hip; "hermit" is the CRC-8 one. Both
+    /// phrases are valid, and each is validated against its own method only.
+    #[test]
+    fn decode_selects_method_from_checksum_word() {
+        let wl = load_wordlist();
+
+        let crc = decode_hierarchical("grape.column.hip.hermit", &wl).unwrap();
+        assert_eq!(crc.checksum_valid, Some(ChecksumValidation::Crc8Valid));
+
+        let add = decode_hierarchical("grape.column.hip.tremor", &wl).unwrap();
+        assert_eq!(add.checksum_valid, Some(ChecksumValidation::SimpleValid));
+
+        // Same location either way.
+        assert_eq!(crc.precision, add.precision);
+        assert_eq!(crc.coordinates.latitude, add.coordinates.latitude);
+        assert_eq!(crc.coordinates.longitude, add.coordinates.longitude);
+    }
+
+    /// A transposed phrase carrying an additive checksum must be rejected. Under
+    /// a plain letter sum it would validate, because the sum is order-invariant.
+    #[test]
+    fn decode_rejects_transposed_additive_phrase() {
+        let wl = load_wordlist();
+        let err = decode_hierarchical("grape.hip.column.tremor", &wl).unwrap_err();
+        assert!(matches!(err, SaywhereError::TerminalChecksumFailed { .. }));
+    }
+
+    /// The reported expectation comes from the method the supplied word selected,
+    /// not from the canonical CRC-8.
+    #[test]
+    fn decode_wrong_additive_checksum_reports_additive_expectation() {
+        let wl = load_wordlist();
+        let err = decode_hierarchical("grape.column.hip.chestnut", &wl).unwrap_err();
+        match err {
+            SaywhereError::TerminalChecksumFailed { expected, provided } => {
+                assert_eq!(expected, "tremor");
+                assert_eq!(provided, "chestnut");
+            }
+            other => panic!("expected TerminalChecksumFailed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn decode_six_location_words_plus_checksum() {
+        let wl = load_wordlist();
+        // 7 tokens total. The checksum must be stripped before the 1-6 length
+        // check, or a fully-validated 6-word phrase is wrongly rejected.
+        let phrase = encode_with_checksum(40.7128, -74.0060, 6, &wl).unwrap();
+        assert_eq!(phrase.split('.').count(), 7);
+        let r = decode_hierarchical(&phrase, &wl).unwrap();
+        assert_eq!(r.precision, 6);
+        assert_eq!(r.checksum_valid, Some(ChecksumValidation::Crc8Valid));
+    }
+
+    #[test]
+    fn decode_seven_location_words_is_too_long() {
+        let wl = load_wordlist();
+        let phrase = "grape.column.hip.thought.pull.wave.grape";
+        assert!(matches!(
+            decode_hierarchical(phrase, &wl),
+            Err(SaywhereError::InvalidPhraseLength(7))
+        ));
     }
 
     #[test]
@@ -725,103 +806,131 @@ mod tests {
         }
     }
 
-    // === Altitude tests (Section 12) ===
+    // === Altitude tests: signed metres above the WGS-84 ellipsoid ===
 
     #[test]
-    fn altitude_encode_building() {
-        // 60m with 3.0m steps = 20 units
-        assert_eq!(encode_altitude(60.0, 3.0).unwrap(), 20);
+    fn altitude_parses_metres_not_units() {
+        // ":60" is 60 metres, not 60 units of some step size.
+        assert_eq!(parse_altitude_metres("60").unwrap(), 60.0);
+        assert_eq!(parse_altitude_metres("-15").unwrap(), -15.0);
+        assert_eq!(parse_altitude_metres("60.5").unwrap(), 60.5);
+        assert_eq!(parse_altitude_metres("0").unwrap(), 0.0);
     }
 
     #[test]
-    fn altitude_encode_drone() {
-        // 60m with 1.0m steps = 60 units
-        assert_eq!(encode_altitude(60.0, 1.0).unwrap(), 60);
+    fn altitude_rejects_malformed_and_out_of_range() {
+        // More than two fraction digits is outside the grammar.
+        assert!(matches!(
+            parse_altitude_metres("60.555"),
+            Err(SaywhereError::InvalidAltitudeFormat(_))
+        ));
+        assert!(parse_altitude_metres("").is_err());
+        assert!(parse_altitude_metres("abc").is_err());
+        assert!(parse_altitude_metres("+60").is_err());
+        assert!(parse_altitude_metres("6.").is_err());
+        // 1*5DIGIT caps the integer part at five digits.
+        assert!(parse_altitude_metres("123456").is_err());
+        // Range is [-30000, 30000] metres.
+        assert!(matches!(
+            parse_altitude_metres("30001"),
+            Err(SaywhereError::AltitudeOutOfRange(_))
+        ));
+        assert!(parse_altitude_metres("30000").is_ok());
+        assert!(parse_altitude_metres("-30000").is_ok());
     }
 
     #[test]
-    fn altitude_encode_aircraft() {
-        // 6000m with 100.0m steps = 60 units
-        assert_eq!(encode_altitude(6000.0, 100.0).unwrap(), 60);
+    fn altitude_canonical_form() {
+        // No trailing ".0", no leading "+", at most two fraction digits.
+        assert_eq!(format_altitude_metres(60.0).unwrap(), "60");
+        assert_eq!(format_altitude_metres(100.0).unwrap(), "100");
+        assert_eq!(format_altitude_metres(60.5).unwrap(), "60.5");
+        assert_eq!(format_altitude_metres(60.25).unwrap(), "60.25");
+        assert_eq!(format_altitude_metres(-15.0).unwrap(), "-15");
+        assert_eq!(format_altitude_metres(0.0).unwrap(), "0");
+        assert!(format_altitude_metres(40000.0).is_err());
     }
 
     #[test]
-    fn altitude_encode_underground() {
-        // -50m with 5.0m steps = -10 units
-        assert_eq!(encode_altitude(-50.0, 5.0).unwrap(), -10);
-    }
-
-    #[test]
-    fn altitude_decode_roundtrip() {
-        let step = 3.0;
-        let original = 60.0;
-        let units = encode_altitude(original, step).unwrap();
-        let decoded = decode_altitude(units, step).unwrap();
-        assert!((decoded - original).abs() < step);
-    }
-
-    #[test]
-    fn altitude_out_of_range() {
-        // 10001 units exceeds MAX_ALTITUDE_UNITS
-        assert!(encode_altitude(40000.0, 3.0).is_err());
+    fn altitude_roundtrip_is_exact() {
+        // Metres survive the round trip exactly; the old step model rounded.
+        for m in [60.0, 60.5, -15.0, 1829.0, -50.0, 0.25] {
+            let s = format_altitude_metres(m).unwrap();
+            assert_eq!(parse_altitude_metres(&s).unwrap(), m, "roundtrip {m}");
+        }
     }
 
     #[test]
     fn encode_full_with_checksum_and_altitude() {
         let wl = load_wordlist();
-        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(60.0), None).unwrap();
-        assert_eq!(phrase, "grape.column.hip.toad:20");
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(60.0)).unwrap();
+        assert_eq!(phrase, "grape.column.hip.hermit:60");
     }
 
     #[test]
     fn encode_full_without_checksum_with_altitude() {
         let wl = load_wordlist();
-        let phrase = encode_full(40.7128, -74.0060, 3, &wl, false, Some(60.0), None).unwrap();
-        assert_eq!(phrase, "grape.column.hip:20");
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, false, Some(60.0)).unwrap();
+        assert_eq!(phrase, "grape.column.hip:60");
     }
 
     #[test]
     fn encode_full_negative_altitude() {
         let wl = load_wordlist();
-        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(-15.0), None).unwrap();
-        assert_eq!(phrase, "grape.column.hip.toad:-5");
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(-15.0)).unwrap();
+        assert_eq!(phrase, "grape.column.hip.hermit:-15");
+    }
+
+    #[test]
+    fn encode_full_fractional_altitude() {
+        let wl = load_wordlist();
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(60.5)).unwrap();
+        assert_eq!(phrase, "grape.column.hip.hermit:60.5");
+    }
+
+    #[test]
+    fn encode_full_omits_zero_altitude() {
+        let wl = load_wordlist();
+        // Canonical form omits an all-zero altitude rather than writing ":0".
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(0.0)).unwrap();
+        assert_eq!(phrase, "grape.column.hip.hermit");
     }
 
     #[test]
     fn decode_with_checksum_and_altitude() {
         let wl = load_wordlist();
-        let result = decode_hierarchical("grape.column.hip.toad:20", &wl).unwrap();
+        let result = decode_hierarchical("grape.column.hip.hermit:60", &wl).unwrap();
         assert_eq!(result.precision, 3);
         assert_eq!(result.checksum_valid, Some(ChecksumValidation::Crc8Valid));
-        assert_eq!(result.altitude_units, Some(20));
+        assert_eq!(result.altitude_metres, Some(60.0));
         assert!((result.coordinates.altitude - 60.0).abs() < 0.01);
     }
 
     #[test]
     fn decode_with_negative_altitude() {
         let wl = load_wordlist();
-        let result = decode_hierarchical("grape.column.hip.toad:-5", &wl).unwrap();
-        assert_eq!(result.altitude_units, Some(-5));
+        let result = decode_hierarchical("grape.column.hip.hermit:-15", &wl).unwrap();
+        assert_eq!(result.altitude_metres, Some(-15.0));
         assert!((result.coordinates.altitude - (-15.0)).abs() < 0.01);
     }
 
     #[test]
     fn decode_without_checksum_with_altitude() {
         let wl = load_wordlist();
-        let result = decode_hierarchical("grape.column.hip:20", &wl).unwrap();
+        let result = decode_hierarchical("grape.column.hip:60", &wl).unwrap();
         assert_eq!(result.precision, 3);
         assert!(result.checksum_valid.is_none());
-        assert_eq!(result.altitude_units, Some(20));
+        assert_eq!(result.altitude_metres, Some(60.0));
         assert!((result.coordinates.altitude - 60.0).abs() < 0.01);
     }
 
     #[test]
     fn full_roundtrip_with_checksum_and_altitude() {
         let wl = load_wordlist();
-        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(60.0), None).unwrap();
+        let phrase = encode_full(40.7128, -74.0060, 3, &wl, true, Some(60.0)).unwrap();
         let result = decode_hierarchical(&phrase, &wl).unwrap();
         assert_eq!(result.checksum_valid, Some(ChecksumValidation::Crc8Valid));
-        assert_eq!(result.altitude_units, Some(20));
+        assert_eq!(result.altitude_metres, Some(60.0));
         assert!(result.coordinates.latitude >= 40.70 && result.coordinates.latitude <= 40.72);
         assert!((result.coordinates.altitude - 60.0).abs() < 0.01);
     }

@@ -18,10 +18,12 @@ Higher precision adds more words. An optional terminal checksum word (from a sep
 grape.column.hip.toad
 ```
 
-Altitude can be appended after a colon:
+Altitude can be appended after a colon, in signed metres above the WGS-84 ellipsoid:
 
 ```
-grape.column.hip.toad:20
+grape.column.hip.toad:60      # 60 m above the ellipsoid
+grape.column.hip.toad:60.5    # sub-metre precision
+grape.column.hip.toad:-15     # 15 m below
 ```
 
 ## Usage
@@ -49,7 +51,7 @@ println!("{:.4}, {:.4}", result.coordinates.latitude, result.coordinates.longitu
 - **Hierarchical encoding** — 1 to 6 words, true prefix preservation
 - **Per-word parity** — LSB parity bit detects single-bit corruption per word
 - **Terminal checksum** — CRC-8-CCITT over packed word indices (with simple additive fallback for hand calculation)
-- **Altitude** — quantized altitude encoding per spec Section 12
+- **Altitude** — optional, signed metres above the WGS-84 ellipsoid (per RFC 5870)
 - **Deterministic** — identical output to the [reference Guile implementation](https://codeberg.org/anuna/saywhere)
 
 ## Precision levels

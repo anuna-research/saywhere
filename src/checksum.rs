@@ -90,38 +90,81 @@ pub fn compute_terminal_checksum_crc8(location_words: &[&str], wordlist: &Wordli
     Ok(crc % 32)
 }
 
-/// Compute simple additive terminal checksum (hand-calculable fallback).
+/// Compute the position-weighted additive terminal checksum (hand-calculable).
+///
+/// Each word's letter sum is multiplied by that word's 1-based position before
+/// the sums are added. The position weighting is what makes the checksum
+/// order-sensitive: a plain letter sum is unchanged by transposing two words,
+/// so every permutation of a phrase would validate.
+///
+/// The modulus is 31, a prime. Every position weight 1..=6 and every difference
+/// between two weights is then invertible mod 31, so a substitution or a
+/// transposition always changes the checksum word unless the letter sums shift
+/// by a multiple of 31. A power-of-two modulus would not: mod 32, gcd(4, 32) = 4,
+/// so a substitution in the fourth word slips through ~12.7% of the time rather
+/// than ~3.2%.
+///
+/// Returns 0..=30, an index into [`CHECKSUM_ADD_31`].
 pub fn compute_terminal_checksum_simple(location_words: &[&str]) -> u8 {
     let total: u32 = location_words
         .iter()
-        .map(|word| {
-            word.chars()
+        .enumerate()
+        .map(|(i, word)| {
+            let letter_sum: u32 = word
+                .chars()
                 .map(|c| (c.to_ascii_lowercase() as u32) - ('a' as u32) + 1)
-                .sum::<u32>()
+                .sum();
+            (i as u32 + 1) * letter_sum
         })
         .sum();
-    (total % 32) as u8
+    (total % 31) as u8
 }
 
-/// The 32-word checksum vocabulary.
-/// All words are distinct from BIP-39 (per spec Section 5.3).
-/// Colors (0-15), Animals (16-31).
-pub const CHECKSUM_32: [&str; 32] = [
-    "red", "amber", "khaki", "teal", "cyan", "purple", "maroon", "scarlet",
-    "crimson", "white", "gray", "slate", "mauve", "lilac", "magenta", "beige",
-    "bear", "crow", "emu", "heron", "jay", "lark", "moose", "newt",
-    "orca", "owl", "quail", "seal", "squid", "stork", "toad", "wren",
+/// Terminal checksum vocabularies, 32 words each and mutually disjoint.
+///
+/// Which vocabulary a checksum word belongs to identifies the method that
+/// produced it, so a validator computes exactly one checksum rather than
+/// accepting either (which would double the false-negative rate).
+///
+/// Every word is: exact- and prefix-disjoint from all ten official BIP-39
+/// wordlists; at least two phonemes from every English location word (so
+/// "gray"/"grape" and "seal"/"sea" cannot arise); spellable from hearing it said
+/// aloud; and common in spoken English. See `scripts/checksum_vocab.py` in the
+/// reference repository, which mechanically re-checks each of these rules.
+pub const CHECKSUM_CRC_32: [&str; 32] = [
+    "amber", "ruby", "scarlet", "emerald", "burgundy", "crimson", "lilac", "indigo",
+    "penguin", "starling", "walrus", "chipmunk", "platypus", "standard", "statue", "rascal",
+    "mustard", "hamlet", "reactor", "shaman", "spectrum", "sonar", "relic", "tactic",
+    "pilgrim", "triad", "orchid", "tuxedo", "outpost", "pendant", "hermit", "surplus",
 ];
 
-/// Check if a word is from the checksum vocabulary.
+/// The hand-computable additive method's vocabulary. 31 words, not 32: the
+/// additive checksum reduces modulo the prime 31.
+pub const CHECKSUM_ADD_31: [&str; 31] = [
+    "chestnut", "hemlock", "sycamore", "poplar", "jasper", "bedrock", "garnet", "mantis",
+    "shipyard", "pretzel", "fathom", "stampede", "tantrum", "plankton", "sawdust", "tapestry",
+    "stardust", "tempest", "gambit", "octave", "tarmac", "tinder", "poncho", "tremor",
+    "helix", "stigma", "remnant", "nutmeg", "anvil", "cadence", "trinket",
+];
+
+/// Check if a word is a terminal checksum word of either method.
 pub fn is_checksum_word(word: &str) -> bool {
-    CHECKSUM_32.contains(&word)
+    CHECKSUM_CRC_32.contains(&word) || CHECKSUM_ADD_31.contains(&word)
 }
 
-/// Get checksum word by index (0-31).
+/// Get the CRC-8 checksum word by index (0-31). CRC-8 is the canonical method.
 pub fn get_checksum_word(index: u8) -> Result<&'static str> {
     if index < 32 {
-        Ok(CHECKSUM_32[index as usize])
+        Ok(CHECKSUM_CRC_32[index as usize])
+    } else {
+        Err(SaywhereError::ChecksumIndexOutOfRange(index))
+    }
+}
+
+/// Get the additive checksum word by index (0-30).
+pub fn get_additive_checksum_word(index: u8) -> Result<&'static str> {
+    if index < 31 {
+        Ok(CHECKSUM_ADD_31[index as usize])
     } else {
         Err(SaywhereError::ChecksumIndexOutOfRange(index))
     }
@@ -135,21 +178,40 @@ pub enum ChecksumValidation {
     Invalid,
 }
 
-/// Validate terminal checksum, trying CRC-8 first, then simple fallback.
+/// Validate a terminal checksum against the method its word identifies.
+///
+/// The two vocabularies are disjoint, so the checksum word says which algorithm
+/// produced it. Exactly one checksum is computed and compared: accepting either
+/// method's result would roughly double the residual false-negative rate.
 pub fn validate_terminal_checksum(
     location_words: &[&str],
     provided_checksum: &str,
     wordlist: &Wordlist,
 ) -> Result<ChecksumValidation> {
-    let crc8_index = compute_terminal_checksum_crc8(location_words, wordlist)?;
-    let simple_index = compute_terminal_checksum_simple(location_words);
+    if CHECKSUM_CRC_32.contains(&provided_checksum) {
+        let expected = compute_terminal_checksum_crc8(location_words, wordlist)?;
+        if provided_checksum == CHECKSUM_CRC_32[expected as usize] {
+            return Ok(ChecksumValidation::Crc8Valid);
+        }
+    } else if CHECKSUM_ADD_31.contains(&provided_checksum) {
+        let expected = compute_terminal_checksum_simple(location_words);
+        if provided_checksum == CHECKSUM_ADD_31[expected as usize] {
+            return Ok(ChecksumValidation::SimpleValid);
+        }
+    }
+    Ok(ChecksumValidation::Invalid)
+}
 
-    if provided_checksum == CHECKSUM_32[crc8_index as usize] {
-        Ok(ChecksumValidation::Crc8Valid)
-    } else if provided_checksum == CHECKSUM_32[simple_index as usize] {
-        Ok(ChecksumValidation::SimpleValid)
+/// The checksum word a phrase would carry if validation fails, for diagnostics.
+pub fn expected_checksum_word(
+    location_words: &[&str],
+    provided_checksum: &str,
+    wordlist: &Wordlist,
+) -> Result<&'static str> {
+    if CHECKSUM_ADD_31.contains(&provided_checksum) {
+        get_additive_checksum_word(compute_terminal_checksum_simple(location_words))
     } else {
-        Ok(ChecksumValidation::Invalid)
+        get_checksum_word(compute_terminal_checksum_crc8(location_words, wordlist)?)
     }
 }
 
@@ -178,19 +240,37 @@ mod tests {
 
     #[test]
     fn checksum_vocabulary() {
-        assert_eq!(CHECKSUM_32.len(), 32);
-        assert_eq!(CHECKSUM_32[0], "red");
-        assert_eq!(CHECKSUM_32[31], "wren");
-        assert!(is_checksum_word("red"));
-        assert!(is_checksum_word("wren"));
+        assert_eq!(CHECKSUM_CRC_32.len(), 32);
+        // 31, not 32: the additive checksum reduces modulo the prime 31.
+        assert_eq!(CHECKSUM_ADD_31.len(), 31);
+        assert_eq!(CHECKSUM_CRC_32[0], "amber");
+        assert_eq!(CHECKSUM_CRC_32[30], "hermit");
+        assert_eq!(CHECKSUM_ADD_31[23], "tremor");
+        assert!(is_checksum_word("hermit"));
+        assert!(is_checksum_word("tremor"));
+        // "tadpole" was dropped when the modulus became 31.
+        assert!(!is_checksum_word("tadpole"));
         assert!(!is_checksum_word("hello"));
+        // A BIP-39 location word is never a checksum word.
+        assert!(!is_checksum_word("grape"));
+    }
+
+    /// The word identifies the method, so the vocabularies must not overlap.
+    #[test]
+    fn checksum_vocabularies_are_disjoint() {
+        for w in &CHECKSUM_CRC_32 {
+            assert!(!CHECKSUM_ADD_31.contains(w), "'{w}' is in both vocabularies");
+        }
     }
 
     #[test]
     fn get_checksum_word_works() {
-        assert_eq!(get_checksum_word(0).unwrap(), "red");
-        assert_eq!(get_checksum_word(31).unwrap(), "wren");
+        assert_eq!(get_checksum_word(0).unwrap(), "amber");
+        assert_eq!(get_checksum_word(31).unwrap(), "surplus");
         assert!(get_checksum_word(32).is_err());
+        assert_eq!(get_additive_checksum_word(0).unwrap(), "chestnut");
+        assert_eq!(get_additive_checksum_word(30).unwrap(), "trinket");
+        assert!(get_additive_checksum_word(31).is_err());
     }
 
     #[test]
@@ -200,18 +280,134 @@ mod tests {
             format!("{manifest_dir}/data/bip39-english.json"),
         )
         .unwrap();
-        for word in &CHECKSUM_32 {
+        for word in CHECKSUM_CRC_32.iter().chain(CHECKSUM_ADD_31.iter()) {
             assert!(
                 wl.word_to_index(word).is_none(),
-                "CHECKSUM-32 word '{}' must NOT appear in BIP-39 wordlist",
-                word
+                "checksum word '{word}' must NOT appear in BIP-39 wordlist"
             );
+        }
+    }
+
+    /// A checksum word must not be one or two trailing letters away from a
+    /// location word: "crow"/"crowd" and "seal"/BIP-39 "sea" are one slip apart.
+    /// SayWhere never truncates words, so BIP-39's four-letter identity rule is
+    /// deliberately NOT applied here; this prefix rule is what it stood in for.
+    #[test]
+    fn checksum_vocabulary_is_prefix_disjoint_from_bip39() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let wl = crate::wordlist::Wordlist::load(
+            format!("{manifest_dir}/data/bip39-english.json"),
+        )
+        .unwrap();
+        for cw in CHECKSUM_CRC_32.iter().chain(CHECKSUM_ADD_31.iter()) {
+            for lw in wl.words() {
+                if lw.len().abs_diff(cw.len()) > 2 {
+                    continue;
+                }
+                assert!(
+                    !(lw.starts_with(cw) || cw.starts_with(lw.as_str())),
+                    "checksum word '{cw}' is within two letters of BIP-39 '{lw}'"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn checksum_vocabulary_has_no_duplicates() {
+        let mut all: Vec<&str> = CHECKSUM_CRC_32.iter().chain(CHECKSUM_ADD_31.iter()).copied().collect();
+        all.sort_unstable();
+        all.windows(2).for_each(|w| assert_ne!(w[0], w[1], "duplicate checksum word {}", w[0]));
+    }
+
+    /// Worked examples from the spec ("Optional Terminal Checksum" > Examples).
+    #[test]
+    fn spec_worked_examples() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let wl = crate::wordlist::Wordlist::load(
+            format!("{manifest_dir}/data/bip39-english.json"),
+        )
+        .unwrap();
+
+        // Example 1: NYC. CRC-8 = 0x1E, 0x1E % 32 = 30 -> "hermit"
+        let nyc = ["grape", "column", "hip"];
+        assert_eq!(compute_terminal_checksum_crc8(&nyc, &wl).unwrap(), 30);
+        assert_eq!(CHECKSUM_CRC_32[30], "hermit");
+        // Additive: 1x47 + 2x78 + 3x33 = 302, 302 % 31 = 23 -> "tremor"
+        assert_eq!(compute_terminal_checksum_simple(&nyc), 23);
+        assert_eq!(CHECKSUM_ADD_31[23], "tremor");
+
+        // Example 2: London. CRC-8 = 0x84, 0x84 % 32 = 4 -> "burgundy"
+        let london = ["kit", "puzzle"];
+        assert_eq!(compute_terminal_checksum_crc8(&london, &wl).unwrap(), 4);
+        assert_eq!(CHECKSUM_CRC_32[4], "burgundy");
+
+        // Error-detection vectors from the spec.
+        assert_eq!(
+            CHECKSUM_CRC_32[compute_terminal_checksum_crc8(&["grape", "color", "hip"], &wl).unwrap() as usize],
+            "burgundy"
+        );
+        assert_eq!(
+            CHECKSUM_CRC_32[compute_terminal_checksum_crc8(&["grape", "hip"], &wl).unwrap() as usize],
+            "triad"
+        );
+    }
+
+    /// The whole point of position weighting: a plain letter sum is unchanged by
+    /// transposing two words, so every permutation of a phrase would validate.
+    #[test]
+    fn additive_checksum_detects_transposition() {
+        let base = compute_terminal_checksum_simple(&["grape", "column", "hip"]);
+        assert_eq!(CHECKSUM_ADD_31[base as usize], "tremor");
+        for permuted in [["grape", "hip", "column"], ["hip", "column", "grape"]] {
+            assert_ne!(
+                compute_terminal_checksum_simple(&permuted),
+                base,
+                "transposition {permuted:?} must not produce the same checksum"
+            );
+        }
+        // Spec vectors for those permutations.
+        assert_eq!(
+            CHECKSUM_ADD_31[compute_terminal_checksum_simple(&["grape", "hip", "column"]) as usize],
+            "garnet"
+        );
+        assert_eq!(
+            CHECKSUM_ADD_31[compute_terminal_checksum_simple(&["hip", "column", "grape"]) as usize],
+            "tarmac"
+        );
+    }
+
+    /// The ~1-in-31 residual false negative, pinned deliberately. The letter sums
+    /// of "column" and "grape" differ by exactly 31, so swapping words 1 and 2
+    /// shifts the index by (1-2)*31 = 0 mod 31 and the corruption survives.
+    /// A terminal checksum reduces the chance of accepting a corrupted phrase;
+    /// it does not eliminate it.
+    #[test]
+    fn additive_checksum_has_a_known_residual_false_negative() {
+        let good = compute_terminal_checksum_simple(&["grape", "column", "hip"]);
+        let bad = compute_terminal_checksum_simple(&["column", "grape", "hip"]);
+        assert_eq!(good, bad, "this collision is expected and documented in the spec");
+        assert_eq!(CHECKSUM_ADD_31[bad as usize], "tremor");
+    }
+
+    /// Every position weight and every weight difference must be invertible mod 31,
+    /// which is what makes detection uniform across positions and error classes.
+    /// This fails for any power-of-two modulus.
+    #[test]
+    fn additive_modulus_is_coprime_to_all_weights_and_differences() {
+        fn gcd(a: u32, b: u32) -> u32 { if b == 0 { a } else { gcd(b, a % b) } }
+        const M: u32 = 31;
+        assert_eq!(CHECKSUM_ADD_31.len() as u32, M);
+        for i in 1..=6u32 {
+            assert_eq!(gcd(i, M), 1, "weight {i} shares a factor with {M}");
+            for j in (i + 1)..=6u32 {
+                assert_eq!(gcd(j - i, M), 1, "weight difference {} shares a factor with {M}", j - i);
+            }
         }
     }
 
     #[test]
     fn simple_checksum_deterministic() {
-        let words = &["grape", "column", "hip"];
+        let words: &[&str] = &["grape", "column", "hip"];
         let c1 = compute_terminal_checksum_simple(words);
         let c2 = compute_terminal_checksum_simple(words);
         assert_eq!(c1, c2);
