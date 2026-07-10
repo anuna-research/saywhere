@@ -223,9 +223,9 @@ grape.column.hip.thought.pull.wave     # Sub-meter (~2.7cm)
 
 **With Terminal Checksum:**
 ~~~~
-grape.column.hip.seal           # Validated 3-word phrase
+grape.column.hip.toad           # Validated 3-word phrase
 ~~~~
-Where "seal" is from the 32-word checksum vocabulary and validates "grape.column.hip".
+Where "toad" is from the 32-word checksum vocabulary and validates "grape.column.hip".
 
 ### Precision vs. Length Table
 
@@ -714,12 +714,12 @@ The terminal checksum uses a 32-word vocabulary distinct from the BIP-39 locatio
 
 ~~~~
 # Colors (indices 0-15)
-red, blue, green, yellow, orange, purple, pink, brown,
-black, white, gray, silver, gold, bronze, cyan, magenta
+red, amber, khaki, teal, cyan, purple, maroon, scarlet,
+crimson, white, gray, slate, mauve, lilac, magenta, beige
 
 # Animals (indices 16-31)
-cat, dog, fox, bear, lion, wolf, eagle, hawk,
-deer, fish, frog, snake, owl, crow, seal, whale
+bear, crow, emu, heron, jay, lark, moose, newt,
+orca, owl, quail, seal, squid, stork, toad, wren
 ~~~~
 
 These words are:
@@ -799,9 +799,9 @@ CRC-8 Calculation:
   Packed bytes: [0xCC, 0xDB, 0x6F]
   CRC-8 (polynomial 0x07, init 0xFF): 0x1E
   Checksum index: 0x1E % 32 = 30
-  Checksum: CHECKSUM_32[30] = "seal"
+  Checksum: CHECKSUM_32[30] = "toad"
 
-Result: "grape.column.hip.seal"
+Result: "grape.column.hip.toad"
 ~~~~
 
 **Example 2: London**
@@ -813,9 +813,9 @@ CRC-8 Calculation:
   Packed bytes: [0xFA, 0xD5, 0x00]
   CRC-8 (polynomial 0x07, init 0xFF): 0xA4
   Checksum index: 0xA4 % 32 = 4
-  Checksum: CHECKSUM_32[4] = "orange"
+  Checksum: CHECKSUM_32[4] = "cyan"
 
-Result: "kit.puzzle.orange"
+Result: "kit.puzzle.cyan"
 ~~~~
 
 ### Encoding with Terminal Checksum
@@ -896,13 +896,13 @@ Terminal checksum and per-word LSB parity work together:
 
 **Example: Error caught by terminal checksum**
 ~~~~
-Sent: "grape.column.hip.seal"
-Received: "grape.color.hip.seal" (column → color)
+Sent: "grape.column.hip.toad"
+Received: "grape.color.hip.toad" (column → color)
 
 # LSB parity passes (both valid BIP-39 words)
 # Terminal checksum fails:
-expected = compute_terminal_checksum(["grape", "color", "hip"]) → "whale"
-received = "seal"
+expected = compute_terminal_checksum(["grape", "color", "hip"]) → "crow"
+received = "toad"
 # Error detected! ✗
 ~~~~
 
@@ -926,14 +926,14 @@ The following simplified checksum MAY be calculated and verified in emergency si
 │ STEP 5: Divide by 32, use remainder  │
 │                                      │
 │ CHECKSUM LOOKUP TABLE:               │
-│ 0=red    8=black   16=cat   24=deer │
-│ 1=blue   9=white   17=dog   25=fish │
-│ 2=green  10=gray   18=fox   26=frog │
-│ 3=yellow 11=silver 19=bear  27=snake│
-│ 4=orange 12=gold   20=lion  28=owl  │
-│ 5=purple 13=bronze 21=wolf  29=crow │
-│ 6=pink   14=cyan   22=eagle 30=seal │
-│ 7=brown  15=magenta 23=hawk 31=whale│
+│ 0=red    8=crimson 16=bear  24=orca │
+│ 1=amber  9=white   17=crow  25=owl  │
+│ 2=khaki  10=gray   18=emu   26=quail│
+│ 3=teal   11=slate  19=heron 27=seal │
+│ 4=cyan   12=mauve  20=jay   28=squid│
+│ 5=purple 13=lilac  21=lark  29=stork│
+│ 6=maroon 14=magenta 22=moose 30=toad│
+│ 7=scarlet 15=beige 23=newt  31=wren │
 └──────────────────────────────────────┘
 ~~~~
 
@@ -941,7 +941,7 @@ The following simplified checksum MAY be calculated and verified in emergency si
 
 **Emergency Response**
 ~~~~
-Hiker (over radio): "My location is grape column hip seal"
+Hiker (over radio): "My location is grape column hip toad"
 Dispatcher: *validates checksum*
 System: ✓ Checksum valid - location confirmed
 Dispatcher: "Coordinates confirmed, dispatching rescue team"
@@ -949,12 +949,12 @@ Dispatcher: "Coordinates confirmed, dispatching rescue team"
 
 **Error Detection**
 ~~~~
-Sent: "grape.column.hip.seal"
-Received: "grape.hip.seal" (word dropped)
+Sent: "grape.column.hip.toad"
+Received: "grape.hip.toad" (word dropped)
 
 System calculates:
-  Expected: compute_terminal_checksum(["grape", "hip"]) → "yellow"
-  Received: "seal"
+  Expected: compute_terminal_checksum(["grape", "hip"]) → "orca"
+  Received: "toad"
   ✗ Mismatch - transmission error detected
 
 Response: "Please repeat location, checksum error detected"
@@ -1025,13 +1025,13 @@ The terminal checksum is MUST be from a distinct wordlist to the location words 
 urn:saywhere:en:grape.column.hip
 
 # With terminal checksum
-urn:saywhere:en:grape.column.hip.seal
+urn:saywhere:en:grape.column.hip.toad
 
 # With altitude: 20 units (= 60m with 3.0m steps)
-urn:saywhere:en:grape.column.hip.seal:20
+urn:saywhere:en:grape.column.hip.toad:20
 
 # Underground: -5 units (= -15m with 3.0m steps)
-urn:saywhere:en:grape.column.hip.seal:-5
+urn:saywhere:en:grape.column.hip.toad:-5
 
 # Spanish wordlist with checksum
 urn:saywhere:es:manzana.montana.atardecer.rojo
@@ -1100,44 +1100,177 @@ Implementations should protect against resource exhaustion:
 
 ## Intellectual Property Considerations
 
-The authors are aware that proprietary word-based geocoding systems exist, including systems covered by patents held by What3Words Limited (e.g., CA2909524A1, GB2540897B, and related patents in multiple jurisdictions). These patents claim specific technical approaches to converting geographic coordinates into word phrases.
+### Background
 
-SayWhere uses fundamentally different technical mechanisms that distinguish it from these proprietary systems:
+The authors are aware that proprietary word-based geocoding systems exist, including systems covered by patents held by What3Words Limited (including WO2014170646A1 with priority date 2013-04-19, and related patents CA2909524A1, GB2540897B in multiple jurisdictions). These patents claim specific technical methods for converting geographic coordinates into word phrases.
 
-### Technical Distinctions
+**For Implementors**: This section explains why SayWhere's technical approach is fundamentally different from known patented systems, and why implementors can deploy SayWhere with confidence.
 
-1. **Prior Art Foundation**: SayWhere combines two established public domain technologies:
-   - Geohash spatial indexing (Niemeyer, 2008) for coordinate encoding
-   - BIP-39 mnemonic wordlist (Palatinus et al., 2013) for word mapping
+### SayWhere's Technical Method
 
-2. **Hierarchical Variable-Length Encoding**: SayWhere uses 1-6+ word phrases with true prefix relationships, where shorter phrases represent spatial areas containing all longer phrases with the same prefix. This hierarchical property is fundamentally incompatible with fixed-length systems.
+SayWhere implements the following algorithmic pipeline:
 
-3. **Direct Geohash Mapping**: SayWhere uses deterministic chunk-based mapping (2 geohash characters → 1 word) without shuffling algorithms, attractiveness ratings, or cell-decomposition transformations.
+~~~~
+Coordinates → Geohash String → Independent Chunks → Words
+  (lat/lon)     (spatial index)    (2-char each)    (variable 1-6+)
+~~~~
 
-4. **Error Detection vs. Error Magnification**: SayWhere provides two-layer error detection (per-word parity + optional terminal checksum) rather than error magnification through shuffling.
+**Key Properties**:
+- Uses geohash as intermediate representation (public domain since 2008)
+- No conversion to single integer value
+- No shuffling or redistribution algorithms
+- Variable-length output (1-6+ words)
+- Hierarchical prefix preservation
 
-5. **Open Intermediate Representation**: The geohash intermediate representation is directly observable and reversible, unlike proprietary integer-based cell decomposition schemes.
+### Known Patent Claims vs. SayWhere Method
 
-### Mathematical Incompatibility
+What3Words patents claim a specific method comprising these essential elements:
 
-The hierarchical prefix relationship (where "grape" contains "grape.column" which contains "grape.column.hip") is mathematically incompatible with shuffling-based approaches that intentionally disperse similar inputs to distant outputs. This fundamental design choice ensures SayWhere operates in a different technical space.
+1. **Cell Grid Calculation**: Proprietary grid system with specific formulas
+2. **Single Integer Conversion**: Convert coordinates to single unique value "n"
+3. **Shuffling Algorithm**: Linear congruence to redistribute values (m = (a × n) mod b)
+4. **Fixed Three-Word Output**: Cube root decomposition to exactly 3 values/words
+5. **Non-Hierarchical Design**: Intentional dispersion of spatially similar locations
 
-### Patent Landscape
+**SayWhere Does NOT Implement These Elements**:
 
-The authors believe SayWhere's use of published prior art (geohash + BIP-39) combined with hierarchical variable-length encoding represents a distinct technical approach not covered by known third-party patents. However, the authors make no legal determination regarding patent validity, enforceability, or scope.
+| Patent Claim Element | Present in SayWhere? | SayWhere's Method |
+|---------------------|---------------------|-------------------|
+| Cell grid calculation | ❌ NO | Uses standard geohash (2008) |
+| Single integer value n | ❌ NO | Uses geohash string (spatial index) |
+| Shuffling/linear congruence | ❌ NO | Direct chunk encoding, no redistribution |
+| Fixed 3-word output | ❌ NO | Variable 1-6+ words (hierarchical) |
+| Non-hierarchical design | ❌ NO | Hierarchical with prefix preservation |
 
-Implementors are encouraged to:
+### Technical Distinctions in Detail
 
-1. Consult legal counsel regarding patent implications in their jurisdiction
-2. Review the technical differences documented in this specification
-3. Note that geohash (2008) and BIP-39 (2013) predate many word-based geocoding patents
-4. Consider that the hierarchical variable-length approach differs fundamentally from fixed-length cell-decomposition methods
+#### 1. Prior Art Foundation
+
+SayWhere is built entirely on publicly available prior art:
+
+**Geohash (Niemeyer, 2008)**:
+- Published: February 2008
+- What3Words priority date: April 2013
+- Temporal relationship: Predates What3Words by 5 years
+- SayWhere usage: Core intermediate representation
+- Legal status: Public domain, no patent restrictions
+
+**BIP-39 (Palatinus et al., 2013)**:
+- Published: September 2013
+- What3Words priority date: April 2013
+- Temporal relationship: Published 5 months after What3Words priority
+- SayWhere usage: Standard wordlist for encoding
+- Legal status: Open standard (MIT License), publicly available since 2013
+
+**Note on BIP-39 Timing**: While BIP-39 was published after What3Words' priority date, this does NOT affect SayWhere implementors because:
+- What3Words patents do NOT claim "using word lists" generally
+- What3Words patents claim a specific algorithmic method (cell grid, integer n, shuffling)
+- BIP-39 has been publicly available since 2013 (12+ years)
+- SayWhere uses BIP-39 in a fundamentally different algorithmic context
+- Any implementor can freely use BIP-39 wordlists (no patent restrictions)
+
+#### 2. Hierarchical Variable-Length Encoding
+
+SayWhere's hierarchical design is **architecturally incompatible** with fixed-length systems:
+
+**SayWhere Property**:
+~~~~
+"grape"                           # Contains all "grape.*" locations
+"grape.column"                    # Contains all "grape.column.*" locations
+"grape.column.hip"                # Contains all "grape.column.hip.*" locations
+~~~~
+
+**Mathematical Guarantee**: If phrase A is a prefix of phrase B, then the spatial area of A contains the spatial area of B.
+
+**Why This Matters**: Patents claiming fixed-length output (always exactly N words) cannot read on variable-length systems where word count determines precision. SayWhere's 1-6+ word design with true prefix relationships is fundamentally different from any fixed-length approach.
+
+#### 3. No Single Integer Conversion
+
+**What3Words Method** (from patent claims):
+~~~~
+Coordinates → Cell(X,Y) + Position(x,y) → Single Integer n
+  Example: n = 5,428,391,247
+~~~~
+
+**SayWhere Method**:
+~~~~
+Coordinates → Geohash String (spatial index)
+  Example: geohash = "dr5reg"
+~~~~
+
+**Critical Difference**: A geohash is a hierarchical string representation with spatial properties, NOT a single integer. The geohash prefix "dr" represents a region containing all "dr*" locations. This is fundamentally different from converting to a single numeric value designed for subsequent shuffling.
+
+#### 4. No Shuffling Algorithm
+
+**What3Words Method** (from patent claims):
+~~~~
+n → m = (a × n) mod K³
+Purpose: Intentionally disperse similar inputs to dissimilar outputs
+Result: Adjacent locations have very different word combinations
+~~~~
+
+**SayWhere Method**:
+~~~~
+Geohash chunks → Direct encoding → Word indices
+Purpose: Preserve spatial locality
+Result: Adjacent locations share word prefixes (hierarchical)
+~~~~
+
+**Architectural Opposite**: What3Words explicitly designs for non-hierarchical distribution (similar locations → dissimilar words). SayWhere explicitly designs for hierarchical distribution (similar locations → similar prefixes). These are contradictory design goals that cannot both be satisfied.
+
+#### 5. Open Intermediate Representation
+
+**SayWhere**: The geohash intermediate representation is:
+- Directly observable in the algorithm
+- Reversible without any proprietary knowledge
+- Standard spatial indexing format (used by OpenStreetMap, MongoDB, Elasticsearch)
+- Human-readable (e.g., "dr5reg" directly encodes location information)
+
+**Contrast with Proprietary Systems**: Systems using proprietary cell grids, integer decomposition formulas, or shuffling constants require specific implementation knowledge and cannot be independently recreated from first principles.
+
+### Freedom to Implement
+
+**For Implementors**: Based on the technical analysis above, implementors of SayWhere can proceed with the following understanding:
+
+1. **Missing Essential Elements**: SayWhere does not implement essential elements of known geocoding patents (no single integer n, no shuffling, no fixed-length output)
+
+2. **Different Technical Method**: SayWhere uses a fundamentally different algorithmic pipeline (geohash → chunks → words) compared to patented methods (cell grid → n → shuffle → decomposition)
+
+3. **Prior Art Foundation**: SayWhere is built on publicly available technologies (geohash 2008, BIP-39 2013) that implementors can freely use
+
+4. **Architectural Incompatibility**: The hierarchical design is mathematically incompatible with non-hierarchical shuffling-based approaches
+
+5. **Public Specification**: This complete specification enables independent implementation without any proprietary knowledge
+
+### Implementor Recommendations
+
+While the authors believe SayWhere's technical approach is distinct from known patents, implementors should:
+
+1. **Review Technical Differences**: Carefully review Sections 6-8 of this specification documenting the geohash-based hierarchical encoding method
+
+2. **Consult Legal Counsel**: For commercial deployments in jurisdictions where word-based geocoding patents exist, consult with patent counsel regarding Freedom-to-Operate
+
+3. **Understand Prior Art**: Note that geohash (2008) predates What3Words patents by 5 years and is the foundation of SayWhere's approach
+
+4. **Document Independent Development**: Maintain records showing implementation based on this public specification, not on reverse-engineering of proprietary systems
+
+5. **Monitor Patent Landscape**: Be aware of patent filings in your jurisdiction, though the technical distinctions documented here should provide confidence
 
 ### Defensive Publication
 
-This specification serves as a defensive publication documenting the combination of geohash spatial indexing with BIP-39 word encoding for hierarchical variable-length location phrases. The reference implementation is released under GNU GPL v3, ensuring perpetual public availability.
+This specification serves as a defensive publication documenting the combination of:
+- Geohash spatial indexing (2008 prior art)
+- BIP-39 word encoding (2013 open standard)
+- Hierarchical variable-length phrases with prefix preservation
+- Per-word parity and optional terminal checksums
 
-Per RFC 8179, the IETF makes no determination about the validity or applicability of any claimed intellectual property rights. This disclosure is provided for informational purposes to assist implementors in making informed decisions.
+The reference implementation is released under GNU GPL v3, ensuring perpetual public availability.
+
+### IETF Disclaimer
+
+Per RFC 8179, the IETF makes no determination about the validity or applicability of any claimed intellectual property rights. This disclosure is provided for informational purposes only to assist implementors in making informed decisions. Implementors are responsible for their own patent analysis and should consult qualified legal counsel.
+
+**This specification does not constitute legal advice. The technical analysis above is provided to help implementors understand how SayWhere's method differs from known patented approaches.**
 
 # IANA Considerations
 
@@ -1385,18 +1518,18 @@ Expected Output:
     Packed bytes: [0xCC, 0xDB, 0x6F]
     CRC-8 (polynomial 0x07, init 0xFF): 0x1E
     Checksum index: 0x1E % 32 = 30
-    Checksum: "seal"
+    Checksum: "toad"
 
-  Full phrase: "grape.column.hip.seal"
+  Full phrase: "grape.column.hip.toad"
 
 Validation:
-  - Decoding detects "seal" is from checksum vocabulary ✓
-  - Computes checksum for ["grape", "column", "hip"] → "seal" ✓
+  - Decoding detects "toad" is from checksum vocabulary ✓
+  - Computes checksum for ["grape", "column", "hip"] → "toad" ✓
   - Checksum validates, returns coordinates with checksum_valid=true ✓
 
 Error Detection Test:
-  Corrupted: "grape.color.hip.seal" (column→color)
-  Expected checksum for ["grape", "color", "hip"] → "whale" ≠ "seal"
+  Corrupted: "grape.color.hip.toad" (column→color)
+  Expected checksum for ["grape", "color", "hip"] → "crow" ≠ "toad"
   Validation fails, error detected ✓
 ~~~~
 
