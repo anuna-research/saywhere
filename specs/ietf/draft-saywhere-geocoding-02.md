@@ -172,7 +172,7 @@ Location Words:
 : Words encoding the position of cell within a base32 cell grid (excluding checksum and altitude)
 
 Checksum Word:
-: Optional terminal validation word from a distinct 32-word vocabulary for phrase-level error detection
+: Optional terminal validation word from one of two disjoint vocabularies (32 CRC-8 words, 31 additive words); which one identifies the checksum method
 
 Altitude:
 : Optional vertical position, in metres above the WGS-84 ellipsoid ({{RFC5870}})
@@ -265,13 +265,13 @@ grape.column.hip.thought.pull.wave     # Sub-meter (~2.7cm)
 
 **Error Detection:** Two independent layers:
 1. Each location word contains a built-in LSB parity bit for single-word error detection
-2. Optional terminal checksum word validates the entire phrase (with ~3% False Negative)
+2. Optional terminal checksum word validates the entire phrase (with ~3% false-negative rate)
 
 **With Terminal Checksum:**
 ~~~~
-grape.column.hip.toad           # Validated 3-word phrase
+grape.column.hip.hermit         # Validated 3-word phrase
 ~~~~
-Where "toad" is from the 32-word checksum vocabulary and validates "grape.column.hip".
+Where "hermit" is from the CRC-8 checksum vocabulary and validates "grape.column.hip".
 
 ### Precision vs. Length Table
 
@@ -578,8 +578,9 @@ tokens = split(phrase, ".")
 
 # Detect and strip an optional terminal checksum word. Checksum words
 # are disjoint from BIP-39, so this trailing-word test is unambiguous.
+# CHECKSUM_ALL = CHECKSUM_CRC_32 union CHECKSUM_ADD_31.
 checksum_word = NULL
-IF length(tokens) >= 2 AND tokens[last] IN CHECKSUM_32:
+IF length(tokens) >= 2 AND tokens[last] IN CHECKSUM_ALL:
     checksum_word = tokens[last]
     words = tokens[0 : length(tokens) - 1]   # location words only
 ELSE:
@@ -807,55 +808,110 @@ transposition errors are the job of the optional terminal checksum
 
 An optional terminal checksum word MAY be appended to any phrase to provide phrase-level error detection for transmission errors. The terminal checksum:
 
-1. Uses a distinct 32-word vocabulary (auto-detectable)
+1. Uses vocabularies disjoint from the location wordlist (auto-detectable)
 2. Validates the entire phrase (word substitution, omission, transposition)
 3. Provides near-uniform distribution for optimal error detection
 4. Complements per-word LSB parity for two-layer error detection
+5. Identifies, by the word itself, which of the two checksum methods produced it
 
-### Checksum Wordlist
+### Checksum Wordlists
 
-The terminal checksum uses a 32-word vocabulary distinct from the BIP-39 location wordlist:
+A terminal checksum word is drawn from one of **two** disjoint vocabularies.
+Which vocabulary the word belongs to identifies the method that produced it, so
+a validator always knows which checksum to compute. Together they form the
+63-word checksum vocabulary, written `CHECKSUM_ALL` below.
+
+The two vocabularies differ in size because the methods reduce modulo different
+numbers: CRC-8 selects one of 32 words (`crc MOD 32`), the additive method one
+of 31 (`total MOD 31`). The prime modulus is required for the additive method's
+error detection to be uniform; see "Effective strength" below.
+
+`CHECKSUM_CRC_32` — used by the canonical CRC-8 method:
 
 ~~~~
-# Colors (indices 0-15)
-jade, amber, khaki, teal, ruby, mint, azure, onyx,
-saffron, white, gray, slate, pewter, lilac, fawn, beige
+# indices 0-15
+amber, ruby, scarlet, emerald, burgundy, crimson, lilac, indigo,
+penguin, starling, walrus, chipmunk, platypus, standard, statue, rascal
 
-# Animals (indices 16-31)
-bear, swan, emu, robin, jay, lark, moose, newt,
-otter, owl, quail, seal, gecko, puffin, toad, wren
+# indices 16-31
+mustard, hamlet, reactor, shaman, spectrum, sonar, relic, tactic,
+pilgrim, triad, orchid, tuxedo, outpost, pendant, hermit, surplus
 ~~~~
 
-These words are:
-- **Distinct**: Never overlap with the BIP-39 location words
-- **Memorable**: Colors and animals are universally understood
-- **Phonetically clear**: Easy to communicate verbally over radio/phone
+`CHECKSUM_ADD_31` — used by the hand-computable additive method (31 words):
 
-**Language independence:** The terminal checksum vocabulary is the **same 32
-English words above regardless of the location-word language**. This keeps the
-checksum auto-detection rule simple and uniform across languages, and is what
-the reference implementation does (a single `CHECKSUM_32` table). A localized
-checksum vocabulary is NOT defined by this document.
+~~~~
+# indices 0-15
+chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet, mantis,
+shipyard, pretzel, fathom, stampede, tantrum, plankton, sawdust, tapestry
 
-**Disjointness requirement (normative):** Auto-detection (Step 1 of decoding)
-relies on the final token being a location word XOR a checksum word. The
-checksum vocabulary therefore MUST be disjoint from every supported BIP-39
-location wordlist under BOTH of the following rules:
+# indices 16-30
+stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
+helix, stigma, remnant, nutmeg, anvil, cadence, trinket
+~~~~
 
-1. **Exact match:** no checksum word equals any location word.
-2. **BIP-39 four-letter identity:** BIP-39 identifies a word by its first four
-   letters, so no checksum word may share its first four letters with any
-   location word. (Without this rule, "crow" and "crowd", or "stork" and
-   "story", are indistinguishable to a BIP-39 decoder.)
+Every one of these 63 words satisfies the selection criteria below, which are
+mechanically checked; see "Vocabulary Selection".
 
-The 32-word vocabulary in this document has been verified to satisfy both rules
-against all ten official BIP-39 wordlists (English, Spanish, French, Italian,
-Czech, Portuguese, Japanese, Korean, Chinese Simplified, and Chinese
-Traditional); the four-letter rule is applied to the six Latin-script lists,
-and exact disjointness to all ten. An implementation that adds support for any
-other location wordlist MUST re-verify both rules against it and MUST NOT use
-terminal checksums with a wordlist that violates either, until the checksum
-vocabulary is amended to restore disjointness.
+**Language independence:** Both checksum vocabularies are the **same 64 English
+words above regardless of the location-word language**. This keeps the checksum
+auto-detection rule simple and uniform across languages. A localized checksum
+vocabulary is NOT defined by this document.
+
+### Vocabulary Selection
+
+Auto-detection (Step 1 of decoding) relies on the final token being a location
+word XOR a checksum word, and method detection relies on a checksum word
+belonging to exactly one of the two vocabularies. A checksum word that is
+confusable with a location word therefore does not merely corrupt a checksum: it
+changes whether the phrase is read as having a checksum at all.
+
+"Confusable" has three independent meanings, and each MUST be checked separately.
+
+**Written (normative).** A checksum word MUST NOT equal any location word in any
+supported wordlist, nor equal any word in the other checksum vocabulary. It MUST
+NOT be obtainable from a location word, or that word from it, by adding or
+removing up to two letters at the end. (Without this, "crow" and "crowd", or
+"seal" and BIP-39 "sea", are one slip apart.)
+
+**Spoken (normative).** A checksum word MUST be at least two phonemes distant
+from every location word in the wordlist in use, and from every other checksum
+word, measured as edit distance over the word's phoneme sequence ignoring
+stress. It MUST have two or three syllables. (Without this, "stork" and "story",
+or "gray" and the location word "grape", differ by a single phoneme over a noisy
+channel. Note that a prefix rule does not catch these, and the phoneme rule does
+not catch "crow"/"crowd"; both rules are required.)
+
+**Spellable and familiar (recommended).** A word that cannot be spelled from
+hearing it said aloud, or that a speaker does not know, is unusable in the field
+whatever its formal properties. Checksum words therefore SHOULD be 4-8 letters
+with no doubled letter, no letter group whose sound does not determine its
+spelling (`ph`, `ps`, `gn`, `kn`, `wr`, `qu`, `eu`, `oi`, `gh`, `ough`), at most
+one silent letter, and at most one unstressed reduced vowel — an unstressed
+schwa can be written a, e, i, o or u, so "alabaster" cannot be spelled from
+sound. They SHOULD occur at least 0.5 times per million words of spoken English.
+
+Notably, this document does NOT require the checksum vocabulary to satisfy
+BIP-39's "first four letters identify a word" rule. That rule exists to support
+truncated entry; SayWhere never truncates a word, and its decoder performs an
+exact wordlist lookup. Applied across the six Latin-script wordlists the rule
+rejects Romance cognates (`cobalt`, `magenta`, `crimson`, `emerald`) that are
+neither a written nor a spoken hazard, exhausting the usable vocabulary for no
+benefit. The written and spoken rules above target the two real hazards directly.
+
+The 63 words in this document have been verified against all ten official BIP-39
+wordlists (English, Spanish, French, Italian, Czech, Portuguese, Japanese,
+Korean, Chinese Simplified, and Chinese Traditional): exact and prefix
+disjointness against all ten, and the phoneme rule against English, for which a
+pronouncing dictionary is available. An implementation that adds support for any
+other location wordlist MUST re-verify the written rule against it, SHOULD
+re-verify the spoken rule where a pronouncing dictionary exists, and MUST NOT use
+terminal checksums with a wordlist that violates the written rule until the
+checksum vocabularies are amended to restore disjointness.
+
+The reference implementation ships `scripts/checksum_vocab.py`, which downloads
+the wordlists and the CMU Pronouncing Dictionary and checks each rule; its
+`verify` subcommand reproduces the result above.
 
 ### CRC-8 Algorithm
 
@@ -904,7 +960,7 @@ FUNCTION compute_terminal_checksum_crc8(location_words, wordlist):
     # Step 4: Map to checksum word
     checksum_index = crc MOD 32
 
-    RETURN CHECKSUM_32[checksum_index]
+    RETURN CHECKSUM_CRC_32[checksum_index]
 END FUNCTION
 ~~~~
 
@@ -912,14 +968,16 @@ The CRC-8 lookup table (256 bytes) is provided in the reference implementation.
 
 **Effective strength:** The full 8-bit CRC-8 is computed for good mixing, but
 only the low 5 bits are retained (`crc MOD 32`) so the result selects one of the
-32 checksum words. The terminal checksum therefore provides **5 effective bits**,
-i.e. a 1-in-32 (~3.1%) residual false-negative rate, not full 8-bit strength.
-This is an error-detection mechanism, not an integrity or authentication
-mechanism (see {{security-considerations}}).
+32 CRC checksum words. The terminal checksum therefore provides **5 effective
+bits**, i.e. a 1-in-32 (~3.1%) residual false-negative rate, not full 8-bit
+strength. Because the checksum word identifies its own method, a validator
+computes exactly one checksum; the residual rate is 1/32 and not 2/32. This is
+an error-detection mechanism, not an integrity or authentication mechanism (see
+{{security-considerations}}).
 
 **Properties:**
 - **Distribution:** Near-uniform across the 32 words (sampled chi-square statistics over 32 bins fall well below the ~44.3 rejection threshold at 31 degrees of freedom; the exact value varies by sample)
-- **Residual error rate:** ~1 in 32 (~3.1%) undetected for random corruption
+- **Residual error rate:** ~1 in 32 (~3.1%) undetected for random corruption, measured consistently across substitution, transposition and omission
 - **Computation:** Fast with a 256-entry lookup table (~1 operation per byte)
 - **Implementation:** Available in all programming languages
 
@@ -937,9 +995,9 @@ CRC-8 Calculation:
   Packed bytes: [0x65, 0xC5, 0xB9, 0xAF, 0x80]
   CRC-8 (polynomial 0x07, init 0xFF): 0x1E
   Checksum index: 0x1E % 32 = 30
-  Checksum: CHECKSUM_32[30] = "toad"
+  Checksum: CHECKSUM_CRC_32[30] = "hermit"
 
-Result: "grape.column.hip.toad"
+Result: "grape.column.hip.hermit"
 ~~~~
 
 **Example 2: London**
@@ -952,9 +1010,9 @@ CRC-8 Calculation:
   Packed bytes: [0x7A, 0xF5, 0xDC]
   CRC-8 (polynomial 0x07, init 0xFF): 0x84
   Checksum index: 0x84 % 32 = 4
-  Checksum: CHECKSUM_32[4] = "ruby"
+  Checksum: CHECKSUM_CRC_32[4] = "burgundy"
 
-Result: "kit.puzzle.ruby"
+Result: "kit.puzzle.burgundy"
 ~~~~
 
 ### Encoding with Terminal Checksum
@@ -966,8 +1024,8 @@ FUNCTION encode_with_checksum(latitude, longitude, num_words):
     # Standard hierarchical encoding
     location_words = encode_location(latitude, longitude, num_words)
 
-    # Compute terminal checksum
-    checksum_word = compute_terminal_checksum(location_words)
+    # Compute terminal checksum (CRC-8 is canonical; emits a CHECKSUM_CRC_32 word)
+    checksum_word = compute_terminal_checksum_crc8(location_words)
 
     # Append checksum
     RETURN location_words + [checksum_word]
@@ -989,16 +1047,21 @@ FUNCTION decode_with_checksum_detection(phrase):
 
     last_word = words[LENGTH(words) - 1]
 
-    # Check if last word is from checksum vocabulary
-    IF last_word IN CHECKSUM_32:
+    # Check if last word is from either checksum vocabulary
+    IF last_word IN CHECKSUM_ALL:
         # Treat as checksum
         location_words = words[0 : LENGTH(words) - 1]
         provided_checksum = last_word
 
-        # Compute expected checksum
-        expected_checksum = compute_terminal_checksum(location_words)
+        # The vocabulary the word belongs to identifies the method.
+        # The two are disjoint, so exactly one branch applies.
+        IF provided_checksum IN CHECKSUM_CRC_32:
+            expected_checksum = compute_terminal_checksum_crc8(location_words)
+        ELSE:
+            expected_checksum = compute_terminal_checksum_additive(location_words)
+        END IF
 
-        # Validate
+        # Validate against that method only
         IF provided_checksum == expected_checksum:
             coordinates = decode_location(location_words)
             RETURN coordinates, checksum_valid=TRUE
@@ -1022,7 +1085,7 @@ The terminal checksum detects:
 - **Word transposition**: "grape.column" → "column.grape"
 - **Word addition**: Unintended extra words
 
-**Detection Rate**: 5-bit checksum provides ~97% detection of transmission errors (1/32 false negative rate).
+**Detection Rate**: The 5-bit checksum provides ~97% detection of transmission errors (1/32 false-negative rate). This holds because the checksum word identifies its own method, so exactly one checksum is computed and compared.
 
 ### Two-Layer Error Detection
 
@@ -1035,38 +1098,48 @@ Terminal checksum and per-word LSB parity work together:
 
 **Example: Error caught by terminal checksum**
 ~~~~
-Sent: "grape.column.hip.toad"
-Received: "grape.color.hip.toad" (column → color)
+Sent: "grape.column.hip.hermit"
+Received: "grape.color.hip.hermit" (column → color)
 
 # LSB parity passes (both valid BIP-39 words)
 # Terminal checksum fails:
-expected = crc8_checksum(["grape", "color", "hip"]) -> "ruby"
-received = "toad"
-# Error detected! ✗ ("ruby" != "toad")
+expected = crc8_checksum(["grape", "color", "hip"]) -> "burgundy"
+received = "hermit"
+# Error detected! ✗ ("burgundy" != "hermit")
 ~~~~
 
 ### Two Checksum Methods (canonical vs. manual)
 
 A terminal checksum word MAY be produced by either of two methods:
 
-1. **CRC-8 (canonical, RECOMMENDED):** the algorithm above. Encoders with a
-   computer or calculator SHOULD use it.
-2. **Additive (manual fallback):** the hand-computable method on the field card
-   below, for use without a device.
+1. **CRC-8 (canonical, RECOMMENDED):** the algorithm above. It requires the
+   wordlist, to map each location word to its 11-bit index. Encoders with a
+   computer SHOULD use it. It emits a word from `CHECKSUM_CRC_32`.
+2. **Additive (manual):** the hand-computable method on the field card below. It
+   needs only the letters of the location words, not the wordlist, so it can be
+   applied by a person relaying a phrase without a device. It emits a word from
+   `CHECKSUM_ADD_31`. Note that a phrase generated on a device carries a CRC-8
+   word, which cannot be checked by hand; the additive method is for phrases a
+   person composed or relayed without one.
 
-The two methods generally select **different** checksum words for the same
-location, so a conformant **validator MUST accept either** — it computes both the
-CRC-8 and the additive checksum for the received location words and treats the
-phrase as valid if the supplied checksum word equals **either** result. This
-matches the reference `validate-terminal-checksum`, which returns `crc8-valid`,
-`simple-valid`, or `invalid`. The generator's choice of method does not need to
-be signaled in the phrase.
+The two methods generally select different checksum words for the same location.
+Because the two vocabularies are disjoint, **the checksum word identifies the
+method that produced it**: a validator determines the method from the word and
+computes only that checksum. A phrase is valid if and only if the supplied word
+equals the result of its own method.
+
+A validator MUST NOT accept a checksum word merely because it matches the *other*
+method's result — that cannot occur, since the vocabularies are disjoint — and
+MUST NOT compute both and accept either. Doing so would double the residual
+false-negative rate from 1/32 to approximately 2/32.
 
 ### Field Verification (manual additive checksum)
 
-The additive checksum sums the letter values of every letter in every location
-word, modulo 32. It is hand-computable with the printed reference card below and
-matches the reference `compute-terminal-checksum-simple`.
+The additive checksum multiplies each location word's letter-sum by that word's
+1-based position, sums the results, and reduces modulo **31**. The position
+weighting makes the checksum sensitive to word order: without it, a sum of
+letters is unchanged by transposing two words, and every permutation of a phrase
+would validate.
 
 ~~~~
 SAYWHERE ADDITIVE CHECKSUM CARD
@@ -1076,38 +1149,80 @@ STEP 1: Letter values
         j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
         s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
 STEP 2: For each LOCATION word, add the values of all its letters
-STEP 3: Add those word-sums together
-STEP 4: Divide the total by 32
-STEP 5: The remainder (0-31) is the checksum index; look it up
+STEP 3: Multiply each word-sum by that word's position (1st=1, 2nd=2, 3rd=3 ...)
+STEP 4: Add those products, subtracting 31 whenever the running total is 31 or more
+STEP 5: The remainder (0-30) is the checksum index; look it up
 
-   0 jade      8 saffron  16 bear    24 otter
-   1 amber     9 white    17 swan    25 owl
-   2 khaki    10 gray     18 emu     26 quail
-   3 teal     11 slate    19 robin   27 seal
-   4 ruby     12 pewter   20 jay     28 gecko
-   5 mint     13 lilac    21 lark    29 puffin
-   6 azure    14 fawn     22 moose   30 toad
-   7 onyx     15 beige    23 newt    31 wren
+   0 chestnut  8 shipyard 16 stardust 24 helix
+   1 hemlock   9 pretzel  17 tempest  25 stigma
+   2 sycamore 10 fathom   18 gambit   26 remnant
+   3 poplar   11 stampede 19 octave   27 nutmeg
+   4 jasper   12 tantrum  20 tarmac   28 anvil
+   5 bedrock  13 plankton 21 tinder   29 cadence
+   6 garnet   14 sawdust  22 poncho   30 trinket
+   7 mantis   15 tapestry 23 tremor
 ~~~~
+
+Reducing as you go (Step 4) keeps every running total below 62, so the
+computation never requires long division.
 
 **Worked example ("grape.column.hip"):**
 
 ~~~~
-grape  : g7 + r18 + a1 + p16 + e5            = 47
-column : c3 + o15 + l12 + u21 + m13 + n14    = 78
-hip    : h8 + i9 + p16                       = 33
-total  = 47 + 78 + 33                        = 158
-index  = 158 MOD 32                          = 30  -> "toad"
+grape  : g7 + r18 + a1 + p16 + e5            = 47   x1 =  47
+column : c3 + o15 + l12 + u21 + m13 + n14    = 78   x2 = 156
+hip    : h8 + i9 + p16                       = 33   x3 =  99
+total  = 47 + 156 + 99                              = 302
+index  = 302 MOD 31                                 =  23  -> "tremor"
 ~~~~
 
-(For this particular location the additive and CRC-8 methods happen to agree on
-"toad"; in general they differ, which is why validators accept either.)
+So the same location may be written `grape.column.hip.hermit` (CRC-8) or
+`grape.column.hip.tremor` (additive). A validator seeing "hermit" knows to
+compute the CRC-8; seeing "tremor" it knows to compute the additive checksum.
+
+**Order sensitivity.** Transposing two location words changes the total, because
+each word is weighted by its position:
+
+~~~~
+grape.hip.column : 1x47 + 2x33 + 3x78 = 347   347 MOD 31 =  6 -> "garnet"
+hip.column.grape : 1x33 + 2x78 + 3x47 = 330   330 MOD 31 = 20 -> "tarmac"
+~~~~
+
+Neither equals "tremor", so both transpositions are detected.
+
+**Effective strength.** The additive checksum selects one of 31 words, so it
+provides log2(31) = 4.95 effective bits and a residual false-negative rate of
+1/31 (~3.2%). That rate is uniform across substitution, transposition and
+omission, and across every word position, because **31 is prime**: a substitution
+in word *i* shifts the index by `i * delta MOD 31`, and a transposition of words
+*i* and *j* shifts it by `(i - j) * delta MOD 31`. With a prime modulus every
+weight `1..6` and every difference `i - j` is invertible, so a non-zero change to
+the letter sums always changes the checksum word unless `delta` is itself a
+multiple of 31.
+
+A power-of-two modulus does not have this property and MUST NOT be used. Modulo
+32, `gcd(4, 32) = 4`, so a substitution in the fourth word is undetected whenever
+its letter sum shifts by a multiple of 8 — a false-negative rate of ~12.7% at
+that position rather than ~3.2%. Choosing all-odd weights repairs substitution
+but makes every weight difference even, moving the same hole onto transposition.
+Only a modulus coprime to all weights and their differences removes it.
+
+Encoders with a device SHOULD nonetheless prefer CRC-8: it mixes the full
+11-bit word indices rather than their letter sums, costs the generator nothing,
+and gives 1/32 rather than 1/31.
+
+**Residual false negatives are real.** ~3.2% of corruptions survive the check.
+For this specific phrase, `column.grape.hip` is one of them: the letter sums of
+"column" and "grape" differ by exactly 31, so swapping the first two words shifts
+the index by `(1 - 2) * 31 = -31`, which is 0 modulo 31, and the corrupted phrase
+still checksums to "tremor". A terminal checksum reduces the chance of accepting
+a corrupted phrase; it does not eliminate it. See {{security-considerations}}.
 
 ### Use Cases
 
 **Emergency Response**
 ~~~~
-Hiker (over radio): "My location is grape column hip toad"
+Hiker (over radio): "My location is grape column hip hermit"
 Dispatcher: *validates checksum*
 System: ✓ Checksum valid - location confirmed
 Dispatcher: "Coordinates confirmed, dispatching rescue team"
@@ -1115,12 +1230,12 @@ Dispatcher: "Coordinates confirmed, dispatching rescue team"
 
 **Error Detection**
 ~~~~
-Sent: "grape.column.hip.toad"
-Received: "grape.hip.toad" (word dropped)
+Sent: "grape.column.hip.hermit"
+Received: "grape.hip.hermit" (word dropped)
 
 System calculates:
-  Expected: compute_terminal_checksum_crc8(["grape", "hip"]) → "owl"
-  Received: "toad"
+  Expected: compute_terminal_checksum_crc8(["grape", "hip"]) → "triad"
+  Received: "hermit"
   ✗ Mismatch - transmission error detected
 
 Response: "Please repeat location, checksum error detected"
@@ -1142,9 +1257,9 @@ The value is a signed decimal number with an OPTIONAL fractional part of up to
 two digits for sub-metre precision:
 
 ~~~~
-urn:saywhere:en:grape.column.hip.toad:60      # 60 m above the ellipsoid
-urn:saywhere:en:grape.column.hip.toad:60.5    # 60.5 m
-urn:saywhere:en:grape.column.hip.toad:-15     # 15 m below
+urn:saywhere:en:grape.column.hip.hermit:60    # 60 m above the ellipsoid
+urn:saywhere:en:grape.column.hip.hermit:60.5  # 60.5 m
+urn:saywhere:en:grape.column.hip.hermit:-15   # 15 m below
 ~~~~
 
 This document deliberately defines no alternative altitude units. The geo
@@ -1206,7 +1321,7 @@ urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
   distinguish Simplified from Traditional Chinese, so the script subtag is
   REQUIRED for those.
 - `{word1}.{word2}.…` - One to six BIP-39 location words
-- `{checksum}` - OPTIONAL terminal checksum word (from the 32-word vocabulary)
+- `{checksum}` - OPTIONAL terminal checksum word (from either 32-word vocabulary)
 - `{altitude}` - OPTIONAL signed altitude in metres above the WGS-84 ellipsoid
   (with an OPTIONAL two-digit fraction), per {{RFC5870}}. See
   {{altitude-support}}.
@@ -1223,16 +1338,16 @@ terminal checksum.
 urn:saywhere:en:grape.column.hip
 
 # With terminal checksum
-urn:saywhere:en:grape.column.hip.toad
+urn:saywhere:en:grape.column.hip.hermit
 
 # With altitude: 60 metres above the WGS-84 ellipsoid
-urn:saywhere:en:grape.column.hip.toad:60
+urn:saywhere:en:grape.column.hip.hermit:60
 
 # Sub-metre precision: 60.5 metres
-urn:saywhere:en:grape.column.hip.toad:60.5
+urn:saywhere:en:grape.column.hip.hermit:60.5
 
 # Underground: 15 metres below the ellipsoid
-urn:saywhere:en:grape.column.hip.toad:-15
+urn:saywhere:en:grape.column.hip.hermit:-15
 
 # Spanish location words (no checksum)
 urn:saywhere:es:manzana.montana.atardecer
@@ -1241,9 +1356,8 @@ urn:saywhere:es:manzana.montana.atardecer
 urn:saywhere:fr:pomme.montagne.coucher:15
 ~~~~
 
-The checksum vocabulary is language-independent (the 32 English color/animal
-words). A non-English phrase that carries a terminal checksum therefore appends
-one of those same English words; it is NOT translated. Localized checksum
+The checksum vocabularies are language-independent (the same 63 English words). A non-English phrase that carries a terminal
+checksum therefore appends one of those same English words; it is NOT translated. Localized checksum
 examples are omitted here because they require the corresponding BIP-39 language
 wordlist to compute and to verify disjointness (see "Optional Terminal
 Checksum").
@@ -1259,7 +1373,7 @@ language     = 2lower [ "-" 4lower ]
 ; phrase: 1 to 6 location words, optional trailing checksum word
 phrase       = location *5( "." location ) [ "." checksum ]
 location     = 3*8lower            ; a BIP-39 word
-checksum     = 3*8lower            ; a terminal checksum word
+checksum     = 4*8lower            ; a terminal checksum word
 
 ; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
 ; Value MUST be within [-30000, 30000].
@@ -1270,8 +1384,8 @@ DIGIT        = %x30-39             ; 0-9
 ~~~~
 
 The grammar deliberately cannot distinguish `location` from `checksum`
-syntactically (both are 3-8 lowercase letters). The distinction is **semantic**:
-a `checksum` is a member of the 32-word checksum vocabulary, which is disjoint
+syntactically (both are runs of lowercase letters). The distinction is **semantic**:
+a `checksum` is a member of the 63-word checksum vocabulary, which is disjoint
 from every supported BIP-39 wordlist. A parser therefore treats a trailing word
 as the terminal checksum if and only if it belongs to that vocabulary. The
 `altitude` value is signed metres above the WGS-84 ellipsoid (see
@@ -1303,7 +1417,7 @@ SayWhere provides two layers of error detection (per-word LSB parity and optiona
 - **Accidental Errors Only**: Checksums ONLY detect accidental transmission/transcription errors, not deliberate tampering
 - **Not Security Critical**: Do not rely on checksums for security-critical applications requiring authenticated location data
 - **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums for arbitrary locations
-- **Limited Entropy**: Terminal checksum uses only 5 bits (32 values), providing ~3% false negative rate
+- **Limited Entropy**: Terminal checksum uses only 5 bits (32 values per method), providing ~3% false negative rate
 
 The terminal checksum is designed for **error detection** (communication integrity), not **security** (adversarial protection).
 
@@ -1619,19 +1733,59 @@ Expected Output:
     Packed bytes: [0x65, 0xC5, 0xB9, 0xAF, 0x80]
     CRC-8 (polynomial 0x07, init 0xFF): 0x1E
     Checksum index: 0x1E % 32 = 30
-    Checksum: "toad"
+    Checksum: "hermit"
 
-  Full phrase: "grape.column.hip.toad"
+  Full phrase: "grape.column.hip.hermit"
 
 Validation:
-  - Decoding detects "toad" is from checksum vocabulary ✓
-  - Computes CRC-8 checksum for ["grape", "column", "hip"] → "toad" ✓
+  - Decoding detects "hermit" is from CHECKSUM_CRC_32 ✓
+  - Computes CRC-8 checksum for ["grape", "column", "hip"] → "hermit" ✓
   - Checksum validates, returns coordinates with checksum_valid=true ✓
 
 Error Detection Test:
-  Corrupted: "grape.color.hip.toad" (column->color)
-  Expected CRC-8 for ["grape","color","hip"] -> "ruby" != "toad"
+  Corrupted: "grape.color.hip.hermit" (column->color)
+  Expected CRC-8 for ["grape","color","hip"] -> "burgundy" != "hermit"
   Validation fails, error detected ✓
+~~~~
+
+### Test Case 6: Additive (manual) Terminal Checksum
+
+~~~~
+Input:
+  location_phrase: "grape.column.hip"
+  method: additive
+
+  Checksum calculation (position-weighted additive, modulo 31):
+    Letter sums:  grape=47, column=78, hip=33
+    Weighted:     1x47 + 2x78 + 3x33 = 302
+    Checksum index: 302 % 31 = 23
+    Checksum: CHECKSUM_ADD_31[23] = "tremor"
+
+  Full phrase: "grape.column.hip.tremor"
+
+Validation:
+  - Decoding detects "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
+  - Therefore the additive checksum is computed, not the CRC-8 ✓
+  - Computes additive checksum for ["grape","column","hip"] -> "tremor" ✓
+
+Transposition Test (the case plain letter-summing cannot detect):
+  Corrupted: "grape.hip.column.tremor"
+  Expected additive: 1x47 + 2x33 + 3x78 = 347, 347 % 31 = 6 -> "garnet"
+  "garnet" != "tremor", error detected ✓
+
+  Corrupted: "hip.column.grape.tremor"
+  Expected additive: 1x33 + 2x78 + 3x47 = 330, 330 % 31 = 20 -> "tarmac"
+  "tarmac" != "tremor", error detected ✓
+
+Residual False Negative (the ~1-in-31 case, shown deliberately):
+  Corrupted: "column.grape.hip.tremor"
+  Expected additive: 1x78 + 2x47 + 3x33 = 271, 271 % 31 = 23 -> "tremor"
+  "tremor" == "tremor", error NOT detected
+  (sum("column") - sum("grape") = 31, so the swap shifts the index by 0 mod 31)
+
+Method Independence:
+  The same location with a CRC-8 checksum is "grape.column.hip.hermit".
+  Both phrases are valid; the trailing word selects the method.
 ~~~~
 
 ### Test Case 5: Boundary Coordinates

@@ -37,3 +37,7 @@ Thumbs.db
 # Build artifacts
 build/
 dist/
+
+# Downloaded corpora for scripts/checksum_vocab.py (BIP-39 wordlists,
+# CMU pronouncing dictionary, word-frequency list). Re-fetched on demand.
+scripts/.vocab-cache/

@@ -87,14 +87,27 @@ function validateWordParity(wordIndex) {
 }
 function extractChunkFromWordIndex(wordIndex) { return wordIndex >> 1; }
 
-// Terminal checksum vocabulary (32 words). Colors (0-15), Animals (16-31).
-// Disjoint from all ten official BIP-39 wordlists under both exact match and
-// the BIP-39 four-letter identity rule, so auto-detection is unambiguous.
-const CHECKSUM_32 = [
-  'jade', 'amber', 'khaki', 'teal', 'ruby', 'mint', 'azure', 'onyx',
-  'saffron', 'white', 'gray', 'slate', 'pewter', 'lilac', 'fawn', 'beige',
-  'bear', 'swan', 'emu', 'robin', 'jay', 'lark', 'moose', 'newt',
-  'otter', 'owl', 'quail', 'seal', 'gecko', 'puffin', 'toad', 'wren',
+// Terminal checksum vocabularies, 32 words each and mutually disjoint. Which
+// vocabulary a checksum word belongs to identifies the method that produced it,
+// so a validator computes exactly one checksum rather than accepting either.
+//
+// Every word is exact- and prefix-disjoint from all ten official BIP-39
+// wordlists, at least two phonemes from every English location word, spellable
+// from hearing it said aloud, and common in spoken English. See
+// scripts/checksum_vocab.py, which mechanically re-checks each rule.
+const CHECKSUM_CRC_32 = [
+  'amber', 'ruby', 'scarlet', 'emerald', 'burgundy', 'crimson', 'lilac', 'indigo',
+  'penguin', 'starling', 'walrus', 'chipmunk', 'platypus', 'standard', 'statue', 'rascal',
+  'mustard', 'hamlet', 'reactor', 'shaman', 'spectrum', 'sonar', 'relic', 'tactic',
+  'pilgrim', 'triad', 'orchid', 'tuxedo', 'outpost', 'pendant', 'hermit', 'surplus',
+];
+
+// 31 words, not 32: the additive checksum reduces modulo the prime 31.
+const CHECKSUM_ADD_31 = [
+  'chestnut', 'hemlock', 'sycamore', 'poplar', 'jasper', 'bedrock', 'garnet', 'mantis',
+  'shipyard', 'pretzel', 'fathom', 'stampede', 'tantrum', 'plankton', 'sawdust', 'tapestry',
+  'stardust', 'tempest', 'gambit', 'octave', 'tarmac', 'tinder', 'poncho', 'tremor',
+  'helix', 'stigma', 'remnant', 'nutmeg', 'anvil', 'cadence', 'trinket',
 ];
 
 const CRC8_TABLE = new Uint8Array([
@@ -138,14 +151,44 @@ function computeTerminalChecksumCRC8(wordIndices) {
   return crc8Bytes(bytes, 255) % 32;
 }
 
-const isChecksumWord = (w) => CHECKSUM_32.includes(w.toLowerCase());
+// Position-weighted additive checksum: each word's letter sum is multiplied by
+// that word's 1-based position. The weighting is what makes it order-sensitive;
+// a plain letter sum is unchanged by transposing two words.
+//
+// The modulus is the prime 31. Every position weight 1..6 and every difference
+// between two weights is then invertible mod 31, so detection is uniform across
+// positions and error classes. Mod 32 it would not be: gcd(4, 32) = 4, so a
+// substitution in the fourth word would slip through ~12.7% of the time.
+function computeTerminalChecksumSimple(locationWords) {
+  let total = 0;
+  locationWords.forEach((word, i) => {
+    let letterSum = 0;
+    for (const ch of word.toLowerCase()) letterSum += ch.charCodeAt(0) - 96;
+    total += (i + 1) * letterSum;
+  });
+  return total % 31;
+}
+
+const isCrcChecksumWord = (w) => CHECKSUM_CRC_32.includes(w.toLowerCase());
+const isAdditiveChecksumWord = (w) => CHECKSUM_ADD_31.includes(w.toLowerCase());
+const isChecksumWord = (w) => isCrcChecksumWord(w) || isAdditiveChecksumWord(w);
+
 function getChecksumWord(index) {
   if (index < 0 || index >= 32) throw new Error(`Checksum index out of range: ${index}`);
-  return CHECKSUM_32[index];
+  return CHECKSUM_CRC_32[index];
 }
-function validateTerminalChecksum(wordIndices, providedChecksum) {
+
+// The checksum word says which method produced it, so exactly one checksum is
+// computed and compared. Accepting either would double the false-negative rate.
+function validateTerminalChecksum(wordIndices, locationWords, providedChecksum) {
   const provided = providedChecksum.toLowerCase();
-  const expectedWord = CHECKSUM_32[computeTerminalChecksumCRC8(wordIndices)];
+  if (isAdditiveChecksumWord(provided)) {
+    const expectedWord = CHECKSUM_ADD_31[computeTerminalChecksumSimple(locationWords)];
+    return expectedWord === provided
+      ? { valid: true, algorithm: 'additive', expectedWord }
+      : { valid: false, algorithm: null, expectedWord };
+  }
+  const expectedWord = CHECKSUM_CRC_32[computeTerminalChecksumCRC8(wordIndices)];
   return expectedWord === provided
     ? { valid: true, algorithm: 'crc8', expectedWord }
     : { valid: false, algorithm: null, expectedWord };
@@ -273,7 +316,7 @@ class SayWhereDecoder {
 
     let checksumValidation = null;
     if (hasChecksum) {
-      checksumValidation = validateTerminalChecksum(wordIndices, checksumWord);
+      checksumValidation = validateTerminalChecksum(wordIndices, locationWords, checksumWord);
       if (!checksumValidation.valid) {
         throw new Error(`Checksum mismatch: expected "${checksumValidation.expectedWord}", got "${checksumWord}"`);
       }
