@@ -25,6 +25,7 @@
       --border: #e2e5ea;
       --ok: #0f9d58;
       --err: #dc2626;
+      --warn: #b45309;
       --shadow: 0 -8px 40px rgba(15, 23, 42, .14);
       --radius: 16px;
       --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
@@ -42,6 +43,7 @@
         --text-2: #9aa5b1;
         --border: #2c343d;
         --shadow: 0 -8px 40px rgba(0, 0, 0, .5);
+        --warn: #f59e0b; /* the light-theme amber is unreadable on this bg */
       }
     }
 
@@ -476,6 +478,7 @@
     }
     .result-meta { font-size: .78rem; color: var(--text-2); margin-bottom: 10px; font-weight: 600; }
     .result-meta .ok { color: var(--ok); }
+    .result-meta .warn { color: var(--warn); }
     .phrase-primary code {
       font-family: var(--mono);
       font-size: 1.35rem;
