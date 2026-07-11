@@ -35,6 +35,11 @@ pub enum SaywhereError {
     #[error("wordlist contains duplicate words")]
     DuplicateWords,
 
+    #[error(
+        "wordlist digest mismatch: canonical serialization hashes to {actual}, expected {expected}"
+    )]
+    WordlistDigestMismatch { expected: String, actual: String },
+
     #[error("checksum index out of range: {0}")]
     ChecksumIndexOutOfRange(u8),
 
