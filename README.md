@@ -335,8 +335,14 @@ web app are thin shells over the same algorithm. The web app
 (`web/js/app.js`) is a buildless, dependency-free single file that encodes,
 decodes, and validates both checksum methods entirely client-side. Wordlists
 are static JSON artifacts whose SHA-256 digest is verified against the
-canonical digest before use, in both implementations, as the specification
+canonical digest before use, in every implementation, as the specification
 requires.
+
+A Rust implementation lives in [`rust/`](rust/) — same algorithm, same
+draft-02 conformance (both checksum methods, digest verification, strict 1-6
+decode), verified to produce output identical to the Guile reference by its
+`equivalence` and `checksum_equiv` binaries. Run `cargo test` from `rust/`
+(153 tests).
 
 ## Testing
 
