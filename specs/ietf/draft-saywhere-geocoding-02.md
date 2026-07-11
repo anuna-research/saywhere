@@ -786,15 +786,19 @@ grape.column.hip.thought  # contains all "grape.column.hip.thought.*"
 
 ~~~~
 "Meet me in tokyo"                    # City-level
-"Meet me in shibuya.tokyo"           # District-level
-"Meet me at station.shibuya.tokyo"   # Building-level
+"Meet me in tokyo.shibuya"            # District-level
+"Meet me at tokyo.shibuya.station"    # Building-level
 ~~~~
+
+(The place names are illustrative of the coarse-to-fine word order; actual
+phrases consist of wordlist words, e.g. "grape", "grape.column",
+"grape.column.hip".)
 
 ### Search and Filtering
 
 ~~~~sql
 -- Find all locations in a neighborhood
-SELECT * FROM locations WHERE phrase LIKE 'downtown.seattle.%'
+SELECT * FROM locations WHERE phrase LIKE 'seattle.downtown.%'
 
 -- Find all locations in a city
 SELECT * FROM locations WHERE phrase LIKE 'seattle.%'

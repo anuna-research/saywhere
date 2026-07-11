@@ -891,14 +891,18 @@ decode_hierarchical("apple.mountain.sunset")   # ~610m neighborhood within that 
 #### 7.4.1 Progressive Disclosure
 ```
 "Meet me in tokyo"                    # City-level
-"Meet me in shibuya.tokyo"           # District-level  
-"Meet me at station.shibuya.tokyo"   # Building-level
+"Meet me in tokyo.shibuya"            # District-level
+"Meet me at tokyo.shibuya.station"    # Building-level
 ```
+
+(The place names are illustrative of the coarse-to-fine word order; actual
+phrases consist of wordlist words, e.g. "grape", "grape.column",
+"grape.column.hip".)
 
 #### 7.4.2 Search and Filtering
 ```sql
 -- Find all locations in a neighborhood
-SELECT * FROM locations WHERE phrase LIKE 'downtown.seattle.%'
+SELECT * FROM locations WHERE phrase LIKE 'seattle.downtown.%'
 
 -- Find all locations in a city
 SELECT * FROM locations WHERE phrase LIKE 'seattle.%'
@@ -906,8 +910,8 @@ SELECT * FROM locations WHERE phrase LIKE 'seattle.%'
 
 #### 7.4.3 Routing and Navigation
 ```
-Current: building.district.city.region
-Route to: building.district.city.region → district.city.region → city.region → region
+Current: region.city.district.building
+Route to: region.city.district.building → region.city.district → region.city → region
 ```
 
 ### 7.5 Precision Formula

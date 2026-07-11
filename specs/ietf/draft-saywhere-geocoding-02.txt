@@ -1123,13 +1123,17 @@ Internet-Draft             SayWhere Geocoding                  July 2026
 
 
    "Meet me in tokyo"                    # City-level
-   "Meet me in shibuya.tokyo"           # District-level
-   "Meet me at station.shibuya.tokyo"   # Building-level
+   "Meet me in tokyo.shibuya"            # District-level
+   "Meet me at tokyo.shibuya.station"    # Building-level
+
+   (The place names are illustrative of the coarse-to-fine word order;
+   actual phrases consist of wordlist words, e.g. "grape",
+   "grape.column", "grape.column.hip".)
 
 7.3.2.  Search and Filtering
 
    -- Find all locations in a neighborhood
-   SELECT * FROM locations WHERE phrase LIKE 'downtown.seattle.%'
+   SELECT * FROM locations WHERE phrase LIKE 'seattle.downtown.%'
 
    -- Find all locations in a city
    SELECT * FROM locations WHERE phrase LIKE 'seattle.%'
@@ -1164,10 +1168,6 @@ Internet-Draft             SayWhere Geocoding                  July 2026
    *  *10 bits:* Geohash chunk data (2 base32 characters)
 
    *  *1 bit:* Parity checksum (LSB)
-
-
-
-
 
 
 
