@@ -552,9 +552,15 @@
                                     (cache-control . (public (max-age . ,*cache-max-age*) immutable))))
                         (scm->json-string response))))
                     (else
-                     ;; Checksum validation failed
-                     (let* ((expected-index (compute-terminal-checksum-crc8 location-words))
-                            (expected-checksum (get-checksum-word expected-index)))
+                     ;; Checksum validation failed. Report the word this phrase
+                     ;; should have carried under the method its checksum word
+                     ;; selected, not always the CRC-8 one.
+                     (let ((expected-checksum
+                            (if (additive-checksum-word? checksum-word)
+                                (get-additive-checksum-word
+                                 (compute-terminal-checksum-simple location-words))
+                                (get-checksum-word
+                                 (compute-terminal-checksum-crc8 location-words)))))
                        (error-checksum-validation-failed path location-words checksum-word expected-checksum)))))
                 ;; No checksum, decode normally
                 (let ((result (decode-hierarchical words)))

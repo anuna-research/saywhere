@@ -25,6 +25,7 @@
       --border: #e2e5ea;
       --ok: #0f9d58;
       --err: #dc2626;
+      --warn: #b45309;
       --shadow: 0 -8px 40px rgba(15, 23, 42, .14);
       --radius: 16px;
       --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
@@ -42,6 +43,7 @@
         --text-2: #9aa5b1;
         --border: #2c343d;
         --shadow: 0 -8px 40px rgba(0, 0, 0, .5);
+        --warn: #f59e0b; /* the light-theme amber is unreadable on this bg */
       }
     }
 
@@ -179,15 +181,9 @@
       padding: 5px 0;          /* ≥24px tap target */
       min-height: 24px;
     }
-    .peek-way {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      margin-top: 5px;
-      font-size: .9rem;
-      font-weight: 700;
-      color: var(--accent);
-    }
+    /* Wayfinding now lives in the top banner (.way-top); keep the peek bar to
+       just the words so the readout isn't shown twice on mobile. */
+    .peek-way { display: none; }
     /* Draw the arrow as a CSS background (data-URI SVG): backgrounds fill the
        box reliably on every browser, so it stays centred and rotates about its
        own centre — unlike an inline SVG, which iOS shrinks into the corner. */
@@ -252,6 +248,37 @@
     .brand { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 14px; }
     .brand h1 { font-size: 1.35rem; margin: 0; letter-spacing: -.02em; }
     .brand span { color: var(--text-2); font-size: .82rem; }
+
+    /* ---------- Intro / explainer ---------- */
+    /* The onboarding pitch: shown on first load, hidden once a result appears. */
+    .intro {
+      margin: 0 0 16px;
+      padding: 16px 16px 14px;
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(37, 99, 235, .10), rgba(37, 99, 235, .04));
+      border: 1px solid rgba(37, 99, 235, .18);
+    }
+    body.has-result .intro { display: none; }
+    .intro-lead {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+      color: var(--text);
+    }
+    .intro p { margin: 0; }
+    .intro-body { font-size: .92rem; line-height: 1.5; color: var(--text-2); }
+    .intro-eg {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: .92rem;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .intro-eg .dot { color: var(--accent); padding: 0 1px; }
+    .intro-steps { margin-top: 10px; font-size: .88rem; line-height: 1.5; color: var(--text-2); }
+    .intro-steps strong { color: var(--accent); }
 
     /* ---------- Tabs ---------- */
     .tabs {
@@ -382,8 +409,38 @@
     button.secondary { background: var(--bg-2); color: var(--text); border-color: var(--border); }
     button:disabled { opacity: .55; cursor: not-allowed; }
 
+    /* ---------- Wayfinding top banner (mobile) ---------- */
+    /* A big, Google-Maps-style overlay across the top of the map: large arrow
+       (rotates to the destination/heading) + distance. Mobile only — desktop
+       uses the in-panel .wayfinding banner instead. */
+    .way-top {
+      position: fixed;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      left: max(10px, var(--safe-l));
+      right: max(10px, var(--safe-r));
+      z-index: 15;                 /* above the map, below the sheet/FAB/overlays */
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -.01em;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, .28);
+    }
+    .way-top[hidden] { display: none; }
+    /* Bigger arrow, recoloured white so it reads on the accent banner. */
+    .way-top .way-arrow {
+      width: 38px; height: 38px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L23 12 L16 12 L16 23 L8 23 L8 12 L1 12 Z' fill='white'/%3E%3C/svg%3E");
+    }
+    @media (min-width: 768px) { .way-top { display: none !important; } }
+
     /* ---------- Error ---------- */
-    /* Wayfinding banner — desktop only; mobile shows it in the peek bar */
+    /* Wayfinding banner — desktop only; mobile uses the .way-top overlay */
     .wayfinding { display: none; }
     @media (min-width: 768px) {
       .wayfinding:not([hidden]) {
@@ -421,6 +478,7 @@
     }
     .result-meta { font-size: .78rem; color: var(--text-2); margin-bottom: 10px; font-weight: 600; }
     .result-meta .ok { color: var(--ok); }
+    .result-meta .warn { color: var(--warn); }
     .phrase-primary code {
       font-family: var(--mono);
       font-size: 1.35rem;
@@ -556,6 +614,9 @@
   <div id="map" role="application" aria-label="Interactive map"></div>
   <div id="map-skeleton" aria-hidden="true"><div class="spinner"></div></div>
 
+  <!-- Wayfinding top banner (mobile) — big arrow + distance, Google-Maps style -->
+  <div id="way-top" class="way-top" role="status" aria-live="polite" hidden></div>
+
   <!-- Locate FAB -->
   <button id="locate-fab" type="button" aria-label="Use my location" title="Use my location">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -586,6 +647,15 @@
       <div class="brand">
         <h1>SayWhere</h1>
         <span>words for any place on Earth</span>
+      </div>
+
+      <!-- Onboarding explainer — hidden once a result appears (body.has-result) -->
+      <div id="intro" class="intro">
+        <p class="intro-lead">Every place on Earth, in a few simple words.</p>
+        <p class="intro-body">SayWhere turns a location into a short, memorable phrase like
+          <code class="intro-eg">grape<span class="dot">.</span>column<span class="dot">.</span>hip</code> — and back again.</p>
+        <p class="intro-steps"><strong>Search</strong> a place to get its words ·
+          <strong>paste</strong> words to find it on the map.</p>
       </div>
 
       <div class="tabs" role="tablist">
@@ -622,7 +692,7 @@
 
         <label class="field">Precision
           <input type="range" id="precision" min="1" max="6" value="5" step="1">
-          <small id="precision-label">5 words · Door · ~5 m</small>
+          <small id="precision-label">5 words · Door · ~90 cm</small>
         </label>
 
         <label class="switch">

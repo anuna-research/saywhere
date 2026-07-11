@@ -87,14 +87,27 @@ function validateWordParity(wordIndex) {
 }
 function extractChunkFromWordIndex(wordIndex) { return wordIndex >> 1; }
 
-// Terminal checksum vocabulary (32 words). Colors (0-15), Animals (16-31).
-// Disjoint from all ten official BIP-39 wordlists under both exact match and
-// the BIP-39 four-letter identity rule, so auto-detection is unambiguous.
-const CHECKSUM_32 = [
-  'jade', 'amber', 'khaki', 'teal', 'ruby', 'mint', 'azure', 'onyx',
-  'saffron', 'white', 'gray', 'slate', 'pewter', 'lilac', 'fawn', 'beige',
-  'bear', 'swan', 'emu', 'robin', 'jay', 'lark', 'moose', 'newt',
-  'otter', 'owl', 'quail', 'seal', 'gecko', 'puffin', 'toad', 'wren',
+// Terminal checksum vocabularies, 32 words each and mutually disjoint. Which
+// vocabulary a checksum word belongs to identifies the method that produced it,
+// so a validator computes exactly one checksum rather than accepting either.
+//
+// Every word is exact- and prefix-disjoint from all ten official BIP-39
+// wordlists, at least two phonemes from every English location word, spellable
+// from hearing it said aloud, and common in spoken English. See
+// scripts/checksum_vocab.py, which mechanically re-checks each rule.
+const CHECKSUM_CRC_32 = [
+  'amber', 'ruby', 'scarlet', 'emerald', 'burgundy', 'crimson', 'lilac', 'indigo',
+  'penguin', 'starling', 'walrus', 'chipmunk', 'platypus', 'standard', 'statue', 'rascal',
+  'mustard', 'hamlet', 'reactor', 'shaman', 'spectrum', 'sonar', 'relic', 'tactic',
+  'pilgrim', 'triad', 'orchid', 'tuxedo', 'outpost', 'pendant', 'hermit', 'surplus',
+];
+
+// 31 words, not 32: the additive checksum reduces modulo the prime 31.
+const CHECKSUM_ADD_31 = [
+  'chestnut', 'hemlock', 'sycamore', 'poplar', 'jasper', 'bedrock', 'garnet', 'mantis',
+  'shipyard', 'pretzel', 'fathom', 'stampede', 'tantrum', 'plankton', 'sawdust', 'tapestry',
+  'stardust', 'tempest', 'gambit', 'octave', 'tarmac', 'tinder', 'poncho', 'tremor',
+  'helix', 'stigma', 'remnant', 'nutmeg', 'anvil', 'cadence', 'trinket',
 ];
 
 const CRC8_TABLE = new Uint8Array([
@@ -138,14 +151,73 @@ function computeTerminalChecksumCRC8(wordIndices) {
   return crc8Bytes(bytes, 255) % 32;
 }
 
-const isChecksumWord = (w) => CHECKSUM_32.includes(w.toLowerCase());
+// Position-weighted additive checksum: each word's letter sum is multiplied by
+// that word's 1-based position. The weighting is what makes it order-sensitive;
+// a plain letter sum is unchanged by transposing two words.
+//
+// The modulus is the prime 31. Every position weight 1..6 and every difference
+// between two weights is then invertible mod 31, so detection is uniform across
+// positions and error classes. Mod 32 it would not be: gcd(4, 32) = 4, so a
+// substitution in the fourth word would slip through ~12.7% of the time.
+function computeTerminalChecksumSimple(locationWords) {
+  let total = 0;
+  locationWords.forEach((word, i) => {
+    let letterSum = 0;
+    for (const ch of word.toLowerCase()) letterSum += ch.charCodeAt(0) - 96;
+    total += (i + 1) * letterSum;
+  });
+  return total % 31;
+}
+
+const isCrcChecksumWord = (w) => CHECKSUM_CRC_32.includes(w.toLowerCase());
+const isAdditiveChecksumWord = (w) => CHECKSUM_ADD_31.includes(w.toLowerCase());
+const isChecksumWord = (w) => isCrcChecksumWord(w) || isAdditiveChecksumWord(w);
+
+// The terminal checksum vocabulary saywhere.org served before the vocabulary was
+// rebuilt for phonetic distinctness (gray/grape, seal/sea, quail/whale). Never
+// emitted; kept only so links people already hold still resolve.
+//
+// The location words never changed, so a legacy phrase still names the right
+// place. Only its checksum is unverifiable, because these words no longer index
+// into the current vocabulary. None of them is a BIP-39 word, so treating a
+// trailing one as a checksum can never swallow a location word.
+const LEGACY_CRC_32 = [
+  'jade', 'amber', 'khaki', 'teal', 'ruby', 'mint', 'azure', 'onyx',
+  'saffron', 'white', 'gray', 'slate', 'pewter', 'lilac', 'fawn', 'beige',
+  'bear', 'swan', 'emu', 'robin', 'jay', 'lark', 'moose', 'newt',
+  'otter', 'owl', 'quail', 'seal', 'gecko', 'puffin', 'toad', 'wren',
+];
+const isLegacyChecksumWord = (w) => LEGACY_CRC_32.includes(w.toLowerCase());
+
+// Words that were checksum words and no longer are ("khaki", "toad"). A few
+// ("amber", "ruby", "lilac") survive into the current vocabulary at different
+// indices and are handled by the normal path.
+const isRetiredChecksumWord = (w) => isLegacyChecksumWord(w) && !isChecksumWord(w);
+
+// Anything that should be treated as a trailing checksum for the purposes of
+// stripping, routing and highlighting -- current or superseded.
+const isAnyChecksumWord = (w) => isChecksumWord(w) || isRetiredChecksumWord(w);
+
+// Would this phrase's checksum have been correct under the superseded vocabulary?
+const matchesLegacyChecksum = (wordIndices, word) =>
+  LEGACY_CRC_32[computeTerminalChecksumCRC8(wordIndices)] === word.toLowerCase();
+
 function getChecksumWord(index) {
   if (index < 0 || index >= 32) throw new Error(`Checksum index out of range: ${index}`);
-  return CHECKSUM_32[index];
+  return CHECKSUM_CRC_32[index];
 }
-function validateTerminalChecksum(wordIndices, providedChecksum) {
+
+// The checksum word says which method produced it, so exactly one checksum is
+// computed and compared. Accepting either would double the false-negative rate.
+function validateTerminalChecksum(wordIndices, locationWords, providedChecksum) {
   const provided = providedChecksum.toLowerCase();
-  const expectedWord = CHECKSUM_32[computeTerminalChecksumCRC8(wordIndices)];
+  if (isAdditiveChecksumWord(provided)) {
+    const expectedWord = CHECKSUM_ADD_31[computeTerminalChecksumSimple(locationWords)];
+    return expectedWord === provided
+      ? { valid: true, algorithm: 'additive', expectedWord }
+      : { valid: false, algorithm: null, expectedWord };
+  }
+  const expectedWord = CHECKSUM_CRC_32[computeTerminalChecksumCRC8(wordIndices)];
   return expectedWord === provided
     ? { valid: true, algorithm: 'crc8', expectedWord }
     : { valid: false, algorithm: null, expectedWord };
@@ -259,7 +331,7 @@ class SayWhereDecoder {
     if (wordCount < 1 || wordCount > 7) throw new Error(`Invalid phrase length: ${wordCount} words (expected 1-7)`);
 
     const lastWord = words[words.length - 1];
-    const hasChecksum = wordCount > 1 && isChecksumWord(lastWord);
+    const hasChecksum = wordCount > 1 && isAnyChecksumWord(lastWord);
     let locationWords = words;
     let checksumWord = null;
     if (hasChecksum) { locationWords = words.slice(0, -1); checksumWord = lastWord; wordCount = locationWords.length; }
@@ -271,11 +343,27 @@ class SayWhereDecoder {
       wordIndices.push(v.index);
     }
 
+    // A checksum from the superseded vocabulary cannot be validated against the
+    // current one, but the location words are unchanged, so the phrase still
+    // names the right place. Resolve it and say the checksum is unverified —
+    // never claim it is valid, and never reject the whole phrase over it.
     let checksumValidation = null;
+    let legacyChecksum = false;
     if (hasChecksum) {
-      checksumValidation = validateTerminalChecksum(wordIndices, checksumWord);
-      if (!checksumValidation.valid) {
-        throw new Error(`Checksum mismatch: expected "${checksumValidation.expectedWord}", got "${checksumWord}"`);
+      if (isRetiredChecksumWord(checksumWord)) {
+        legacyChecksum = true;
+      } else {
+        checksumValidation = validateTerminalChecksum(wordIndices, locationWords, checksumWord);
+        if (!checksumValidation.valid) {
+          // "amber", "ruby" and "lilac" survive into the current vocabulary at
+          // different indices, so a valid legacy phrase can look like a mismatch.
+          if (matchesLegacyChecksum(wordIndices, checksumWord)) {
+            legacyChecksum = true;
+            checksumValidation = null;
+          } else {
+            throw new Error(`Checksum mismatch: expected "${checksumValidation.expectedWord}", got "${checksumWord}"`);
+          }
+        }
       }
     }
 
@@ -288,9 +376,9 @@ class SayWhereDecoder {
       coordinates: { latitude: decoded.latitude, longitude: decoded.longitude, altitude: decodedAltitude },
       bounds, geohash, precisionLevel: wordCount, altitude: decodedAltitude,
       parityValid: true, // Layer 1: every location word passed per-word LSB parity
-      hasChecksum, checksumWord,
-      checksumValid: hasChecksum ? checksumValidation.valid : null,
-      checksumAlgorithm: hasChecksum ? checksumValidation.algorithm : null,
+      hasChecksum, checksumWord, legacyChecksum,
+      checksumValid: checksumValidation ? checksumValidation.valid : null,
+      checksumAlgorithm: checksumValidation ? checksumValidation.algorithm : null,
       version: this.wordlist.version,
     };
   }
@@ -299,7 +387,7 @@ class SayWhereDecoder {
     const words = phrase.toLowerCase().trim().split('.');
     if (words.length < 1 || words.length > 7) return { valid: false, errors: [{ word: null, error: 'length' }] };
     const lastWord = words[words.length - 1];
-    const hasChecksum = words.length > 1 && isChecksumWord(lastWord);
+    const hasChecksum = words.length > 1 && isAnyChecksumWord(lastWord);
     const locationWords = hasChecksum ? words.slice(0, -1) : words;
     const errors = [];
     for (const word of locationWords) {
@@ -314,7 +402,9 @@ class SayWhereDecoder {
  * Map (lazy Leaflet)
  * ============================================================ */
 const PRECISION_LABELS = ['Regional', 'Metro', 'Neighborhood', 'Street', 'Door', 'Precise'];
-const PRECISION_SIZES = ['~630 km', '~156 km', '~610 m', '~19 m', '~5 m', '~1.5 m'];
+// Average cell size per word count (geometric mean of the geohash cell
+// dimensions), matching the precision table in the IETF draft.
+const PRECISION_SIZES = ['~900 km', '~28 km', '~900 m', '~27 m', '~90 cm', '~2.7 cm'];
 const ZOOM_FOR_PRECISION = { 1: 5, 2: 8, 3: 12, 4: 15, 5: 17, 6: 19 };
 
 /* ---- Wayfinding helpers (great-circle distance + initial bearing) ---- */
@@ -968,7 +1058,7 @@ class UIController {
       routeFrom: $('route-from'), routeTo: $('route-to'), routeBtn: $('route-btn'), routeSwap: $('route-swap'),
       routeFromSuggest: $('route-from-suggest'), routeToSuggest: $('route-to-suggest'),
       peekWords: $('peek-words'), peekCopy: $('peek-copy'), peekWay: $('peek-way'),
-      wayfinding: $('wayfinding'),
+      wayfinding: $('wayfinding'), wayTop: $('way-top'),
       qrOverlay: $('qr-overlay'), qrClose: $('qr-close'), qrCode: $('qr-code'), qrCaption: $('qr-caption'),
       qrTabPlace: $('qr-tab-place'), qrTabDir: $('qr-tab-dir'),
       qrGmaps: $('qr-gmaps'), qrAmaps: $('qr-amaps'), qrOsm: $('qr-osm'),
@@ -1026,7 +1116,7 @@ class UIController {
     this._bearing = bearing;
     const html = '<span class="way-arrow" aria-hidden="true"></span>'
       + `${fmtDistance(dist)} · ${compass16(bearing)} · ${Math.round(bearing)}°`;
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       if (!el) continue;
       el.innerHTML = html;
       el.hidden = false;
@@ -1038,7 +1128,7 @@ class UIController {
   applyRotation() {
     if (this._bearing == null) return;
     const rot = ((((this._heading != null ? this._bearing - this._heading : this._bearing)) % 360) + 360) % 360;
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       const a = el && el.querySelector('.way-arrow');
       if (a) a.style.transform = `rotate(${rot.toFixed(0)}deg)`;
     }
@@ -1080,7 +1170,7 @@ class UIController {
   }
 
   clearWay() {
-    for (const el of [this.el.peekWay, this.el.wayfinding]) {
+    for (const el of [this.el.peekWay, this.el.wayfinding, this.el.wayTop]) {
       if (!el) continue;
       el.hidden = true;
       el.innerHTML = '';
@@ -1206,7 +1296,7 @@ class UIController {
   // two phrases share, the closer they are (shared geohash prefix). Steep curve
   // so a 3-word match (same ~600 m neighbourhood) is clearly quicker.
   flyDuration(newWords) {
-    const strip = (w) => (w.length && isChecksumWord(w[w.length - 1]) ? w.slice(0, -1) : w);
+    const strip = (w) => (w.length && isAnyChecksumWord(w[w.length - 1]) ? w.slice(0, -1) : w);
     const a = strip(this._lastWords || []);
     const b = strip(newWords || []);
     if (!a.length) return 1.0; // no previous location → default
@@ -1458,7 +1548,7 @@ class UIController {
     const segs = this.parsePhraseInput(s).phrase.split('.').filter(Boolean);
     if (!segs.length || (!explicit && segs.length < 2)) return false;
     const wl = this.decoder.wordlist;
-    return segs.every((w) => wl.getIndex(w) !== null || isChecksumWord(w));
+    return segs.every((w) => wl.getIndex(w) !== null || isAnyChecksumWord(w));
   }
 
   // Forward-geocode an address via OpenStreetMap Nominatim, then encode it.
@@ -1889,9 +1979,14 @@ class UIController {
     // No "parity OK" badge: a successful decode always passed Layer 1 (it would
     // have thrown otherwise), so an always-green tick carries no information.
     // Layer 1 still surfaces on FAILURE via the decode error message.
-    const checksum = result.hasChecksum
-      ? `<div class="result-meta"><span class="ok">✓ checksum valid</span> (${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`
-      : '';
+    let checksum = '';
+    if (result.legacyChecksum) {
+      // The location words are unchanged, so the place is right; only the
+      // checksum is from a vocabulary we no longer index into.
+      checksum = `<div class="result-meta"><span class="warn">⚠ checksum not verified</span> · <code>${result.checksumWord}</code> is from an older SayWhere version</div>`;
+    } else if (result.hasChecksum) {
+      checksum = `<div class="result-meta"><span class="ok">✓ checksum valid</span> (${result.checksumAlgorithm}) · <code>${result.checksumWord}</code></div>`;
+    }
     this.el.results.innerHTML = `
       <div class="result-card">
         <div class="result-meta">${result.precisionLevel} word${result.precisionLevel > 1 ? 's' : ''} · ${PRECISION_LABELS[result.precisionLevel - 1] || ''}</div>
@@ -1986,7 +2081,7 @@ class UIController {
     const m = /^(.*?)(:-?\d+(?:\.\d+)?)$/.exec(phrase);
     const alt = m ? `<span class="alt">${m[2]}</span>` : '';
     const words = (m ? m[1] : phrase).split('.')
-      .map((w) => isChecksumWord(w) ? `<span class="csum">${w}</span>` : w)
+      .map((w) => isAnyChecksumWord(w) ? `<span class="csum">${w}</span>` : w)
       .join('<span class="dot">.</span>');
     return words + alt;
   }
@@ -2144,6 +2239,16 @@ async function init() {
     router.init();
 
     document.body.classList.add('app-ready');
+
+    // Onboarding intro stays until the user has a result, then steps aside.
+    // One observer covers every render path (encode/decode/route/clear).
+    const resultsEl = document.getElementById('results');
+    if (resultsEl) {
+      const syncIntro = () =>
+        document.body.classList.toggle('has-result', resultsEl.children.length > 0);
+      new MutationObserver(syncIntro).observe(resultsEl, { childList: true });
+      syncIntro();
+    }
   } catch (error) {
     if (errEl) {
       errEl.textContent = 'Failed to start: ' + error.message;

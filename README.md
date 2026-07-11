@@ -142,34 +142,49 @@ This catches single-bit errors in individual words automatically during decode, 
 
 ### Layer 2: Terminal Checksum (Optional)
 
-An optional terminal checksum word from a distinct 32-word vocabulary provides phrase-level validation:
+An optional terminal checksum word provides phrase-level validation. It is drawn
+from one of **two disjoint vocabularies**, and which one it belongs to identifies
+the algorithm that produced it — so a validator computes exactly one checksum.
 
-**32-Word Checksum Vocabulary:**
+**`CHECKSUM_CRC_32`** — the canonical CRC-8 method (32 words):
 ```
-Colors (0-15):  jade, amber, khaki, teal, ruby, mint, azure, onyx,
-                saffron, white, gray, slate, pewter, lilac, fawn, beige
-
-Animals (16-31): bear, swan, emu, robin, jay, lark, moose, newt,
-                 otter, owl, quail, seal, gecko, puffin, toad, wren
+amber, ruby, scarlet, emerald, burgundy, crimson, lilac, indigo,
+penguin, starling, walrus, chipmunk, platypus, standard, statue, rascal,
+mustard, hamlet, reactor, shaman, spectrum, sonar, relic, tactic,
+pilgrim, triad, orchid, tuxedo, outpost, pendant, hermit, surplus
 ```
 
-These 32 words are disjoint from every official BIP-39 wordlist under **both**
-exact match **and** the BIP-39 four-letter identity rule (no checksum word shares
-its first four letters with any location word), so a decoder can always tell a
-checksum word from a location word, in any supported language.
+**`CHECKSUM_ADD_31`** — the hand-computable additive method (31 words):
+```
+chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet, mantis,
+shipyard, pretzel, fathom, stampede, tantrum, plankton, sawdust, tapestry,
+stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
+helix, stigma, remnant, nutmeg, anvil, cadence, trinket
+```
+
+Every one of these 63 words is exact- and prefix-disjoint from all ten official
+BIP-39 wordlists, at least two phonemes distant from every English location word
+(so `gray`/`grape` and `seal`/`sea` cannot arise), spellable from hearing it said
+aloud, and common in spoken English. `scripts/checksum_vocab.py` re-checks each
+of these rules mechanically.
 
 **Example with checksum:**
 ```
-Location: "grape.column.hip"
-Checksum: "toad"   (CRC-8 → index 30)
-Full phrase: "grape.column.hip.toad"
+Location:    "grape.column.hip"
+CRC-8:       "hermit"    (CRC-8 → index 30)
+Additive:    "tremor"    (position-weighted sum → index 23)
+
+Full phrase: "grape.column.hip.hermit"   (device-generated)
+         or  "grape.column.hip.tremor"   (hand-computed)
 ```
 
 **Checksum Algorithms:**
-1. **CRC-8 (PRIMARY)**: near-uniform distribution, ~97% error detection (1-in-32 residual)
-2. **Simple Additive (FALLBACK)**: hand-calculable for emergency scenarios without devices
+1. **CRC-8 (canonical)**: mixes the 11-bit word indices; ~3.1% residual (1-in-32)
+2. **Additive (manual)**: hand-calculable without the wordlist; ~3.2% residual (1-in-31)
 
-A validator accepts **either** algorithm's word.
+A validator determines the method from the checksum word and computes **only that
+one**. It must never compute both and accept either: that would roughly double the
+false-negative rate.
 
 **What it detects:**
 - Word substitution: "column" → "color"
@@ -177,24 +192,36 @@ A validator accepts **either** algorithm's word.
 - Word transposition: "grape.column" → "column.grape"
 - Word addition: Unintended extra words
 
-**Detection rate**: ~97% (31/32 errors caught)
+**Detection rate**: ~97%, uniform across all three error classes and every word
+position. A ~3% residual remains: some corruptions survive the check.
 
 ### Emergency Field Verification
 
-The simple additive checksum sums the letter values of **every letter in every
-location word**, modulo 32 — hand-calculable with a printed reference card:
+The additive checksum multiplies each location word's letter sum by that word's
+**1-based position**, sums the results, and reduces **modulo 31**. The position
+weighting is what makes it order-sensitive — a plain letter sum is unchanged by
+transposing two words, so every permutation would validate. The modulus is prime
+so that every position weight, and every difference between two weights, is
+invertible: detection is uniform at every position. (Modulo 32 it would not be —
+`gcd(4, 32) = 4`, and a substitution in the fourth word would slip through ~12.7%
+of the time.)
+
+It is hand-calculable with a printed reference card:
 
 ```
 Example: "grape.column.hip"
 Step 1: Letter values a=1, b=2, ..., z=26
-Step 2: Sum every letter of every word
-        grape  = 7+18+1+16+5      = 47
-        column = 3+15+12+21+13+14 = 78
-        hip    = 8+9+16           = 33
-Step 3: Total = 47 + 78 + 33      = 158
-Step 4: Index = 158 % 32          = 30
-Result: CHECKSUM_32[30] = "toad"
+Step 2: Sum every letter of each word, then multiply by its position
+        grape  = 7+18+1+16+5      = 47   x1 =  47
+        column = 3+15+12+21+13+14 = 78   x2 = 156
+        hip    = 8+9+16           = 33   x3 =  99
+Step 3: Total = 47 + 156 + 99            = 302
+Step 4: Index = 302 % 31                 = 23
+Result: CHECKSUM_ADD_31[23] = "tremor"
 ```
+
+Subtract 31 whenever the running total reaches 31 or more, and no step ever
+exceeds 61 — you never need to divide.
 
 This enables rescue operations to verify locations over radio without electronic devices.
 
@@ -231,16 +258,16 @@ Ground entrance:   grape.column.hip
 
 **Underground Structure:**
 ```
-Street level:    grape.column.hip.toad
-Parking B2:       grape.column.hip.toad:-6
-Subway platform: grape.column.hip.toad:-30
+Street level:    grape.column.hip.hermit
+Parking B2:       grape.column.hip.hermit:-6
+Subway platform: grape.column.hip.hermit:-30
 ```
 
 **Drone / Emergency Operations:**
 ```
-Ground:        grape.column.hip.toad
-Drone at 20 m: grape.column.hip.toad:20
-Sub-metre:     grape.column.hip.toad:20.5
+Ground:        grape.column.hip.hermit
+Drone at 20 m: grape.column.hip.hermit:20
+Sub-metre:     grape.column.hip.hermit:20.5
 ```
 
 **Range limits:** -30000 to +30000 metres.
@@ -266,13 +293,13 @@ urn:saywhere:en:grape.column
 urn:saywhere:en:grape.column.hip
 
 # New York City - with terminal checksum
-urn:saywhere:en:grape.column.hip.toad
+urn:saywhere:en:grape.column.hip.hermit
 
 # With altitude: 60 metres above the WGS-84 ellipsoid
-urn:saywhere:en:grape.column.hip.toad:60
+urn:saywhere:en:grape.column.hip.hermit:60
 
 # Underground: 30 metres below
-urn:saywhere:en:grape.column.hip.toad:-30
+urn:saywhere:en:grape.column.hip.hermit:-30
 
 # London (from IETF test vectors)
 urn:saywhere:en:kit.puzzle.marine.grit

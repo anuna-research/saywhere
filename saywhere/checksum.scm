@@ -19,7 +19,10 @@
             compute-terminal-checksum-simple
             validate-terminal-checksum
             checksum-word?
-            get-checksum-word))
+            crc-checksum-word?
+            additive-checksum-word?
+            get-checksum-word
+            get-additive-checksum-word))
 
 ;;; Bit manipulation helpers
 (define (popcount n)
@@ -120,7 +123,7 @@
     location-words: List of location word strings (excluding checksum)
 
   Returns:
-    checksum-index: Integer 0-31 (index into CHECKSUM-32 vocabulary)"
+    checksum-index: Integer 0-31 (index into CHECKSUM-CRC-32 vocabulary)"
   (let* ((wordlist (get-default-wordlist))
          ;; Get word indices (0-2047, 11 bits each)
          (indices (map (lambda (word)
@@ -156,47 +159,93 @@
      -1))
 
 (define (compute-terminal-checksum-simple location-words)
-  "Compute simple additive terminal checksum for location words.
+  "Compute the position-weighted additive terminal checksum.
 
-  This is the FALLBACK checksum algorithm for manual computation.
+  This is the hand-computable algorithm on the field card. Each word's letter
+  sum is multiplied by that word's 1-based position before the sums are added.
+  The position weighting is what makes the checksum order-sensitive: a plain
+  letter sum is unchanged by transposing two words, so every permutation of a
+  phrase would validate.
 
   Args:
     location-words: List of location word strings (excluding checksum)
 
-  Returns:
-    checksum-index: Integer 0-31 (index into CHECKSUM-32 vocabulary)"
-  (let ((total (apply + (map (lambda (word)
-                              (apply + (map letter-value (string->list word))))
-                            location-words))))
-    (modulo total 32)))
+  The modulus is 31, a prime. Every position weight 1..6 and every difference
+  between two weights is then invertible modulo 31, so a substitution or a
+  transposition always changes the checksum word unless the letter sums happen
+  to shift by a multiple of 31. A power-of-two modulus would not do this:
+  modulo 32, gcd(4,32)=4, and a substitution in the fourth word would go
+  undetected roughly 12.7% of the time instead of 3.2%.
 
-;; Terminal checksum vocabulary (32 words). Colors (0-15), Animals (16-31).
-;; Chosen to be disjoint from all ten official BIP-39 wordlists under BOTH
-;; exact match AND the BIP-39 four-letter identity rule (no checksum word
-;; shares its first four letters with any location word), so terminal-checksum
-;; auto-detection is unambiguous in every supported language.
-(define *checksum-32*
-  '#("jade" "amber" "khaki" "teal" "ruby" "mint" "azure" "onyx"
-     "saffron" "white" "gray" "slate" "pewter" "lilac" "fawn" "beige"
-     "bear" "swan" "emu" "robin" "jay" "lark" "moose" "newt"
-     "otter" "owl" "quail" "seal" "gecko" "puffin" "toad" "wren"))
+  Returns:
+    checksum-index: Integer 0-30 (index into CHECKSUM-ADD-31 vocabulary)"
+  (let loop ((ws location-words) (position 1) (total 0))
+    (if (null? ws)
+        (modulo total 31)
+        (let ((word-sum (apply + (map letter-value (string->list (car ws))))))
+          (loop (cdr ws) (+ position 1) (+ total (* position word-sum)))))))
+
+;; Terminal checksum vocabularies (32 CRC-8 words, 31 additive words; disjoint).
+;;
+;; Which vocabulary a checksum word belongs to identifies the method that
+;; produced it, so a validator computes exactly one checksum rather than
+;; accepting either (which would double the false-negative rate).
+;;
+;; Every word is: exact- and prefix-disjoint from all ten official BIP-39
+;; wordlists; at least two phonemes from every English location word (so
+;; "gray"/"grape" and "seal"/"sea" cannot arise); spellable from hearing it
+;; said aloud; and common in spoken English. See scripts/checksum_vocab.py,
+;; which mechanically re-checks each of these rules.
+(define *checksum-crc-32*
+  '#("amber" "ruby" "scarlet" "emerald" "burgundy" "crimson" "lilac" "indigo"
+     "penguin" "starling" "walrus" "chipmunk" "platypus" "standard" "statue" "rascal"
+     "mustard" "hamlet" "reactor" "shaman" "spectrum" "sonar" "relic" "tactic"
+     "pilgrim" "triad" "orchid" "tuxedo" "outpost" "pendant" "hermit" "surplus"))
+
+;; 31 words, not 32: the additive method reduces modulo the prime 31.
+(define *checksum-add-31*
+  '#("chestnut" "hemlock" "sycamore" "poplar" "jasper" "bedrock" "garnet" "mantis"
+     "shipyard" "pretzel" "fathom" "stampede" "tantrum" "plankton" "sawdust" "tapestry"
+     "stardust" "tempest" "gambit" "octave" "tarmac" "tinder" "poncho" "tremor"
+     "helix" "stigma" "remnant" "nutmeg" "anvil" "cadence" "trinket"))
+
+(define (vocabulary-member? word vocab)
+  (let ((n (vector-length vocab)))
+    (let loop ((i 0))
+      (cond
+       ((>= i n) #f)
+       ((string=? word (vector-ref vocab i)) #t)
+       (else (loop (+ i 1)))))))
+
+(define (crc-checksum-word? word)
+  "Check if a word is from the CRC-8 checksum vocabulary"
+  (vocabulary-member? word *checksum-crc-32*))
+
+(define (additive-checksum-word? word)
+  "Check if a word is from the additive checksum vocabulary"
+  (vocabulary-member? word *checksum-add-31*))
 
 (define (checksum-word? word)
-  "Check if a word is from the checksum vocabulary"
-  (let loop ((i 0))
-    (cond
-     ((>= i 32) #f)
-     ((string=? word (vector-ref *checksum-32* i)) #t)
-     (else (loop (+ i 1))))))
+  "Check if a word is a terminal checksum word of either method"
+  (or (crc-checksum-word? word) (additive-checksum-word? word)))
 
 (define (get-checksum-word index)
-  "Get checksum word by index (0-31)"
+  "Get the CRC-8 checksum word by index (0-31). CRC-8 is the canonical method."
   (if (and (>= index 0) (< index 32))
-      (vector-ref *checksum-32* index)
+      (vector-ref *checksum-crc-32* index)
       (error "Checksum index out of range: must be 0-31" index)))
 
+(define (get-additive-checksum-word index)
+  "Get the additive checksum word by index (0-30)"
+  (if (and (>= index 0) (< index 31))
+      (vector-ref *checksum-add-31* index)
+      (error "Additive checksum index out of range: must be 0-30" index)))
+
 (define (validate-terminal-checksum location-words provided-checksum)
-  "Validate terminal checksum, trying CRC-8 first, then simple fallback.
+  "Validate a terminal checksum against the method its word identifies.
+
+  The two vocabularies are disjoint, so the checksum word says which algorithm
+  produced it. Exactly one checksum is computed and compared.
 
   Args:
     location-words: List of location word strings
@@ -204,16 +253,20 @@
 
   Returns:
     Symbol indicating validation result:
-      'crc8-valid    - CRC-8 checksum is valid
-      'simple-valid  - Simple checksum is valid
-      'invalid       - Both checksums failed"
-  (let ((crc8-index (compute-terminal-checksum-crc8 location-words))
-        (simple-index (compute-terminal-checksum-simple location-words)))
-    (cond
-     ((string=? provided-checksum (vector-ref *checksum-32* crc8-index))
-      'crc8-valid)
-     ((string=? provided-checksum (vector-ref *checksum-32* simple-index))
-      'simple-valid)
-     (else
-      'invalid))))
+      'crc8-valid    - word is from CHECKSUM-CRC-32 and the CRC-8 matches
+      'simple-valid  - word is from CHECKSUM-ADD-31 and the additive matches
+      'invalid       - the checksum for that method does not match"
+  (cond
+   ((crc-checksum-word? provided-checksum)
+    (if (string=? provided-checksum
+                  (get-checksum-word (compute-terminal-checksum-crc8 location-words)))
+        'crc8-valid
+        'invalid))
+   ((additive-checksum-word? provided-checksum)
+    (if (string=? provided-checksum
+                  (get-additive-checksum-word
+                   (compute-terminal-checksum-simple location-words)))
+        'simple-valid
+        'invalid))
+   (else 'invalid)))
 

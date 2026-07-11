@@ -12,7 +12,7 @@
 ]>
 
 
-<rfc ipr="trust200902" docName="draft-saywhere-geocoding-02" category="info" submissionType="independent" xml:lang="en">
+<rfc ipr="trust200902" docName="draft-saywhere-geocoding-02" category="info" submissionType="independent" xml:lang="en" tocInclude="true" sortRefs="true" symRefs="true">
   <front>
     <title abbrev="SayWhere Geocoding">SayWhere Geocoding System: Human-Memorable Geographic Coordinates</title>
 
@@ -27,7 +27,7 @@
       </address>
     </author>
 
-    <date year="2026" month="June" day="20"/>
+    <date year="2026" month="July" day="10"/>
 
     
     
@@ -36,9 +36,9 @@
     <abstract>
 
 
-<?line 117?>
+<?line 129?>
 
-<t>This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to centimeter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.</t>
+<t>This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding those phrases to geohash cell centers and bounds. The system provides deterministic cell encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum). Optional altitude is carried as a URN suffix for three-dimensional positioning, but it is not encoded in the word phrase. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to centimeter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist and geohash spatial indexing for efficient location encoding.</t>
 
 
 
@@ -51,7 +51,7 @@
   <middle>
 
 
-<?line 121?>
+<?line 133?>
 
 <section anchor="introduction"><name>Introduction</name>
 
@@ -59,16 +59,16 @@
 
 <t>This challenge becomes critical in natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.</t>
 
-<t>Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency and require a centralized service to resolve word phrases creating a single point of failure which is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.</t>
+<t>Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency, and require a centralized service to resolve word phrases, creating a single point of failure that is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, a defined extension path for additional languages, and error detection.</t>
 
 <t>The design goals for SayWhere are:</t>
 
 <t><list style="numbers" type="1">
-  <t><strong>Deterministic</strong>: Same coordinates always produce identical word phrases</t>
-  <t><strong>Reversible</strong>: Word phrases can be decoded back to original coordinates</t>
+  <t><strong>Deterministic</strong>: Same coordinates always produce identical word phrases at the same precision</t>
+  <t><strong>Resolvable</strong>: Word phrases decode to deterministic geohash cell centers and bounds; the original input coordinate is contained within those bounds but is not recovered exactly</t>
   <t><strong>Human-Friendly</strong>: Words are common, easy to spell, and phonetically distinct</t>
   <t><strong>Error Detection</strong>: Two-layer validation with per-word parity and optional terminal checksum to validate a word phrase.</t>
-  <t><strong>3D Support</strong>: Optional altitude component for vertical positioning</t>
+  <t><strong>3D Support</strong>: Optional URN altitude component for vertical positioning</t>
   <t><strong>Open Standard</strong>: Public domain algorithm based on established prior art with no proprietary restrictions</t>
   <t><strong>Hierarchical</strong>: Variable-length phrases (1-6 words) with true prefix relationships</t>
 </list></t>
@@ -79,7 +79,7 @@
   <t><strong>Proprietary word-based systems</strong>: Closed algorithms, fixed-length (typically 3 words), no error detection, no altitude support</t>
   <t><strong>Plus Codes</strong>: Alphanumeric (not word-based), harder to communicate verbally</t>
   <t><strong>Geohash</strong>: Base32 strings, not human-memorable</t>
-  <t><strong>SayWhere</strong>: Open source, hierarchical word phrases, 3D support, two-layer error detection (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums</t>
+  <t><strong>SayWhere</strong>: Open source, hierarchical word phrases, optional URN altitude suffix, two-layer error detection for location words (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums</t>
 </list></t>
 
 <t>SayWhere is built upon established open technologies as prior art:</t>
@@ -122,7 +122,7 @@ appear in all capitals, as shown here.</t>
   </dd>
   <dt>Checksum Word:</dt>
   <dd>
-    <t>Optional terminal validation word from a distinct 32-word vocabulary for phrase-level error detection</t>
+    <t>Optional terminal validation word from one of two disjoint vocabularies (32 CRC-8 words, 31 additive words); which one identifies the checksum method</t>
   </dd>
   <dt>Altitude:</dt>
   <dd>
@@ -154,9 +154,9 @@ appear in all capitals, as shown here.</t>
   <dd>
     <t>Includes terminal checksum word for phrase-level error detection</t>
   </dd>
-  <dt>3D Phrase:</dt>
+  <dt>3D URN:</dt>
   <dd>
-    <t>Includes altitude component for vertical positioning</t>
+    <t>Includes an altitude suffix for vertical positioning; the altitude suffix is outside the word phrase</t>
   </dd>
 </dl>
 
@@ -169,26 +169,26 @@ appear in all capitals, as shown here.</t>
 <t>The encoding process transforms geographic coordinates into word phrases through the following pipeline:</t>
 
 <t><list style="numbers" type="1">
-  <t>Input validation: Verify latitude [-90, 90], longitude [-180, 180], altitude [-30000, 30000]</t>
+  <t>Input validation: Verify latitude <spanx style="verb">[-90, 90]</spanx> and longitude <spanx style="verb">[-180, 180]</spanx>; if a URN altitude suffix is present, verify altitude <spanx style="verb">[-30000, 30000]</spanx></t>
   <t>Geohash generation: Convert coordinates to base32 geohash string</t>
   <t>Chunk processing: Split geohash into 2-character chunks (10 bits each)</t>
   <t>Parity calculation: Add 1-bit LSB parity to each chunk</t>
-  <t>Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist</t>
+  <t>Word mapping: Map 11-bit values (10 data + 1 parity) to the canonical English BIP-39 wordlist</t>
   <t>Phrase assembly: Join location words with dots for hierarchical structure</t>
-  <t>Optional: Compute and append CRC-8 terminal checksum word from 32-word vocabulary</t>
+  <t>Optional: Compute and append a CRC-8 terminal checksum word from the 32-word CRC-8 vocabulary</t>
 </list></t>
 
 </section>
 <section anchor="decoding-pipeline"><name>Decoding Pipeline</name>
 
-<t>The decoding process reverses the encoding to recover coordinates:</t>
+<t>The decoding process reconstructs the geohash cell and returns its center point and bounds:</t>
 
 <t><list style="numbers" type="1">
   <t>Phrase parsing: Split on dots, validate word format</t>
   <t>Checksum detection: Identify and separate terminal checksum word (if present)</t>
   <t>Word lookup: Find each location word in BIP-39 wordlist to get 11-bit index</t>
   <t>LSB parity validation: Verify 1-bit parity for each location word</t>
-  <t>Terminal checksum validation: If present, validate phrase-level checksum</t>
+  <t>Terminal checksum validation: If present, validate the location-word checksum</t>
   <t>Chunk extraction: Extract 10-bit chunk value from each location word</t>
   <t>Geohash reconstruction: Concatenate chunks to form geohash string</t>
   <t>Coordinate decoding: Decode geohash to latitude/longitude with bounds</t>
@@ -197,7 +197,7 @@ appear in all capitals, as shown here.</t>
 </section>
 <section anchor="determinism-requirements"><name>Determinism Requirements</name>
 
-<t>Because SayWhere phrases must round-trip and interoperate bit-for-bit across
+<t>Because SayWhere phrases must map deterministically and interoperate bit-for-bit across
 independent implementations, the geohash step <bcp14>MUST</bcp14> be fully deterministic. The
 following rules are normative:</t>
 
@@ -209,8 +209,8 @@ thereafter (longitude on even bit positions, latitude on odd), as in
 against the current interval midpoint. A coordinate lying exactly on a
 midpoint takes the <strong>lower</strong> half (bit value 0). This rule fixes the encoding
 of boundary inputs such as (0, 0), the poles, and the antimeridian.</t>
-  <t><strong>Interval seeding:</strong> Latitude intervals start at [-90, 90] and longitude
-intervals at [-180, 180].</t>
+  <t><strong>Interval seeding:</strong> Latitude intervals start at <spanx style="verb">[-90, 90]</spanx> and longitude
+intervals at <spanx style="verb">[-180, 180]</spanx>.</t>
   <t><strong>No rounding before quantization:</strong> Implementations <bcp14>MUST</bcp14> operate on the input
 coordinates directly; they <bcp14>MUST NOT</bcp14> pre-round latitude or longitude before
 geohashing.</t>
@@ -239,13 +239,14 @@ grape.column.hip.thought.pull.wave     # Sub-meter (~2.7cm)
 
 <t><strong>Error Detection:</strong> Two independent layers:
 1. Each location word contains a built-in LSB parity bit for single-word error detection
-2. Optional terminal checksum word validates the entire phrase (with ~3% False Negative)</t>
+2. Optional terminal checksum word validates the location words (with ~3% false-negative rate)</t>
 
-<t><strong>With Terminal Checksum:</strong>
-~~~~
-grape.column.hip.toad           # Validated 3-word phrase
-~~~~
-Where "toad" is from the 32-word checksum vocabulary and validates "grape.column.hip".</t>
+<t><strong>With Terminal Checksum:</strong></t>
+
+<figure><artwork><![CDATA[
+grape.column.hip.hermit         # Validated 3-word phrase
+]]></artwork></figure>
+<t>Where "hermit" is from the CRC-8 checksum vocabulary and validates "grape.column.hip".</t>
 
 </section>
 <section anchor="precision-vs-length-table"><name>Precision vs. Length Table</name>
@@ -309,7 +310,7 @@ a future revision.</t>
 
 <t><strong>Key Insight:</strong> The 2,048-word BIP-39 vocabulary provides sufficient combinations for encoding geohash data. Each word encodes 2 geohash characters (10 bits) plus 1 parity bit, utilizing the full 11-bit address space.</t>
 
-<t><strong>Extensibility (non-normative):</strong> The hierarchical encoding pattern generalizes beyond 6 words as measurement devices and positioning technologies improve: each additional word adds approximately 2 geohash characters of precision while preserving the prefix relationship with shorter phrases. A future revision <bcp14>MAY</bcp14> raise the conformance ceiling above 6 words; until then, the 1-6 word range defined above is authoritative.</t>
+<t><strong>Extensibility (non-normative):</strong> The hierarchical encoding pattern generalizes beyond 6 words as measurement devices and positioning technologies improve: each additional word adds approximately 2 geohash characters of precision while preserving the prefix relationship with shorter phrases. A future revision may raise the conformance ceiling above 6 words; until then, the 1-6 word range defined above is authoritative.</t>
 
 </section>
 </section>
@@ -318,12 +319,13 @@ a future revision.</t>
 
 <section anchor="bip-39-wordlist-required"><name>BIP-39 Wordlist (REQUIRED)</name>
 
-<t>SayWhere uses the BIP-39 mnemonic wordlist <xref target="BIP39"/> as its standard wordlist. This provides significant advantages:</t>
+<t>SayWhere version 1.0.0 uses the English BIP-39 mnemonic wordlist <xref target="BIP39"/> as
+its canonical location-word list. This provides significant advantages:</t>
 
 <t><list style="symbols">
   <t><strong>Size:</strong> Exactly 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 parity bit</t>
   <t><strong>Battle-tested:</strong> Used by millions in cryptocurrency wallets since 2013</t>
-  <t><strong>Multilingual:</strong> Official wordlists in 9 languages</t>
+  <t><strong>Extensible:</strong> BIP-39 publishes official wordlists in 10 languages that future SayWhere revisions can pin by digest</t>
   <t><strong>Widely distributed:</strong> BIP-39 wordlists are embedded in countless applications and hardware devices worldwide, ensuring availability and consistency</t>
   <t><strong>Open source:</strong> No licensing restrictions</t>
   <t><strong>Existing ecosystem:</strong> Libraries available in all major languages</t>
@@ -333,24 +335,54 @@ a future revision.</t>
 <section anchor="canonical-wordlist-and-integrity"><name>Canonical Wordlist and Integrity</name>
 
 <t>To guarantee interoperability, implementations <bcp14>MUST</bcp14> use a pinned wordlist
-version rather than a moving repository reference. The canonical English
-wordlist for SayWhere version 1.0.0 is the official BIP-39 <spanx style="verb">english.txt</spanx>,
-which has the SHA-256 digest:</t>
+identity rather than a moving repository reference. A wordlist digest is
+computed over a single <strong>canonical serialization</strong>, independent of the
+container format the wordlist happens to be stored in:</t>
+
+<ul empty="true"><li>
+  <t>The canonical serialization of a wordlist is the UTF-8 encoding of each
+word in index order (index 0 first), with every word — including the
+last — terminated by a single line feed octet (0x0A). It contains no
+other octets: no carriage returns, no byte-order mark, no leading or
+trailing whitespace on any line.</t>
+</li></ul>
+
+<t>The canonical English wordlist for SayWhere version 1.0.0 is the official
+BIP-39 <spanx style="verb">english.txt</spanx>, whose published file bytes are exactly this canonical
+serialization. Its SHA-256 digest is:</t>
 
 <figure><artwork><![CDATA[
 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
 ]]></artwork></figure>
 
-<t>Implementations <bcp14>MUST</bcp14> verify the SHA-256 digest of the loaded wordlist against
-the value published for the wordlist version in use before encoding or decoding.
-A mismatch <bcp14>MUST</bcp14> be treated as a fatal error. Conformance depends on these exact
-wordlist bytes (identified by digest) and on the geohash algorithm specified in
-<xref target="geohash-appendix"/>, not on any external URL; the <xref target="BIP39"/> and <xref target="GEOHASH"/>
-citations are therefore informative retrieval pointers, and this document is
-self-contained for implementation. Distributions of the JSON wordlist
-file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distribution of
-<spanx style="verb">bip39-english.json</spanx> (SayWhere 1.0.0) has SHA-256
-<spanx style="verb">fc26476d7c5320c19392f830476f3552d603ec396699312ef85aa0939d49a1f6</spanx>.</t>
+<t>Before encoding or decoding, implementations <bcp14>MUST</bcp14> extract the ordered word
+array from whatever container they load (JSON file, plain-text file, or
+embedded array), reconstruct the canonical serialization, and verify its
+SHA-256 digest against the value published for the wordlist identity in use.
+A mismatch <bcp14>MUST</bcp14> be treated as a fatal error. Hashing the container file
+directly is NOT a substitute: container formats such as JSON can vary in
+whitespace, key order, and metadata without changing the words.</t>
+
+<t>Conformance depends on the canonical wordlist bytes (identified by digest)
+and on the geohash algorithm specified in <xref target="geohash-appendix"/>, not on any
+moving external URL. The <xref target="GEOHASH"/> citation is therefore an informative
+retrieval pointer, while <xref target="BIP39"/> is normative for the canonical English
+wordlist bytes; the reference in this document pins a specific repository
+commit so the retrieval location is immutable. The canonical <spanx style="verb">english.txt</spanx>
+at that same pinned commit is:</t>
+
+<figure><artwork><![CDATA[
+https://github.com/bitcoin/bips/blob/
+  c021a5f51ae9d3e71a41eac3dda6dc060fead35d/bip-0039/english.txt
+]]></artwork></figure>
+
+<t>(URL wrapped for formatting; it is a single line.) Its bytes hash to the
+digest above. Distributions <bcp14>MAY</bcp14> additionally
+publish a digest of a specific container file as a download-integrity aid
+(the reference distribution of <spanx style="verb">bip39-english.json</spanx> for SayWhere 1.0.0 has
+SHA-256 <spanx style="verb">fc26476d7c5320c19392f830476f3552d603ec396699312ef85aa0939d49a1f6</spanx>),
+but such container digests are informative and <bcp14>MUST NOT</bcp14> be used as the
+conformance check.</t>
 
 </section>
 <section anchor="requirements"><name>Requirements</name>
@@ -359,18 +391,34 @@ file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distr
 
 <t><list style="numbers" type="1">
   <t><strong>Size:</strong> Exactly 2,048 words (index 0 to 2,047)</t>
-  <t><strong>Character Set:</strong> Lowercase ASCII letters [a-z] only</t>
-  <t><strong>Length:</strong> Each word 3-8 characters (BIP-39 standard)</t>
   <t><strong>Uniqueness:</strong> No duplicate words</t>
   <t><strong>Ordering:</strong> Stable ordering (indices never change within a version)</t>
-  <t><strong>Phonetic Distinctness:</strong> First 4 letters must be unique (BIP-39 property)</t>
   <t><strong>Family-Friendly:</strong> No profanity or offensive terms</t>
 </list></t>
+
+<t>The canonical English wordlist additionally satisfies these BIP-39 properties,
+which implementations <bcp14>MAY</bcp14> rely on when the language is <spanx style="verb">en</spanx>:</t>
+
+<t><list style="numbers" type="1">
+  <t><strong>Character Set:</strong> Lowercase ASCII letters <spanx style="verb">a</spanx> through <spanx style="verb">z</spanx> only</t>
+  <t><strong>Length:</strong> Each word 3-8 characters</t>
+  <t><strong>Phonetic Distinctness:</strong> First 4 letters uniquely identify each word</t>
+</list></t>
+
+<t>Future revisions <bcp14>MAY</bcp14> define additional language wordlists. Those wordlists <bcp14>MUST</bcp14>
+be pinned by SHA-256 digest, <bcp14>MUST</bcp14> specify their Unicode normalization form, and
+<bcp14>MUST</bcp14> be checked for terminal-checksum disjointness before they are conformant.
+The other official BIP-39 wordlists do NOT all share the English properties: the
+Spanish and French lists contain words of up to 9 and 10 letters respectively,
+several hundred of which carry diacritics; the Japanese, Korean, and Chinese
+lists are not Latin-script at all (each Chinese word is a single ideograph). See
+<xref target="urn-format"/> for how words outside the ASCII range are represented in a URN
+when such wordlists are defined by a future revision.</t>
 
 </section>
 <section anchor="file-format"><name>File Format</name>
 
-<t>Wordlists <bcp14>MUST</bcp14> be stored in JSON format:</t>
+<t>The reference distribution stores wordlists in a JSON container:</t>
 
 <figure><sourcecode type="json"><![CDATA[
 {
@@ -379,7 +427,7 @@ file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distr
   "description": "BIP-39 English wordlist for SayWhere",
   "created": "2025-10-10",
   "word_count": 2048,
-  "source": "https://github.com/bitcoin/bips/tree/master/bip-0039",
+  "source": "bitcoin/bips @ c021a5f5, bip-0039/english.txt",
   "license": "MIT",
   "words": [
     "abandon",
@@ -391,10 +439,19 @@ file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distr
 }
 ]]></sourcecode></figure>
 
-</section>
-<section anchor="available-wordlists"><name>Available Wordlists</name>
+<t>The container format and its metadata members (<spanx style="verb">description</spanx>, <spanx style="verb">created</spanx>,
+<spanx style="verb">source</spanx>, <spanx style="verb">license</spanx>) are informative provenance for human readers.
+Implementations <bcp14>MAY</bcp14> use any storage format; conformance is determined solely
+by the digest of the canonical serialization extracted from the container
+(see "Canonical Wordlist and Integrity"), never by container bytes or
+metadata.</t>
 
-<t>BIP-39 provides wordlists in the following languages:</t>
+</section>
+<section anchor="other-bip-39-wordlists-non-normative"><name>Other BIP-39 Wordlists (Non-Normative)</name>
+
+<t>BIP-39 provides wordlists in the following languages. They are listed here to
+explain the extension path, but only English is normative in SayWhere version
+1.0.0:</t>
 
 <t><list style="symbols">
   <t>English</t>
@@ -410,17 +467,29 @@ file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distr
 </list></t>
 
 </section>
-<section anchor="versioning"><name>Versioning</name>
+<section anchor="wordlist-identity-and-versioning"><name>Wordlist Identity and Versioning</name>
 
-<t>Wordlist versions <bcp14>MUST</bcp14> follow semantic versioning (MAJOR.MINOR.PATCH):</t>
+<t>Because location words are indexed directly, a SayWhere wordlist is immutable
+once published. Any insertion, removal, reordering, or spelling change changes
+the coordinates represented by existing phrases. Implementations <bcp14>MUST</bcp14> identify a
+wordlist by its language tag, version string, and SHA-256 digest, and <bcp14>MUST</bcp14> reject
+a wordlist whose digest does not match the version in use.</t>
 
-<t><list style="symbols">
-  <t><strong>MAJOR:</strong> Incompatible changes (words removed/reordered)</t>
-  <t><strong>MINOR:</strong> Backward-compatible additions</t>
-  <t><strong>PATCH:</strong> Bug fixes (typo corrections)</t>
-</list></t>
+<t>The version string is an identifier for an immutable artifact; it does not imply
+semantic-version compatibility. A future revision that defines another wordlist
+<bcp14>MUST</bcp14> allocate a new version identifier and publish the corresponding digest.</t>
 
-<t><strong>Critical:</strong> Encoding and decoding <bcp14>MUST</bcp14> use the same wordlist version.</t>
+<t>Because a SayWhere URN carries only the language tag (<xref target="urn-format"/>), each
+language tag used in URNs is <strong>permanently bound to exactly one wordlist
+digest</strong>. This document binds <spanx style="verb">en</spanx> to the digest given in "Canonical Wordlist
+and Integrity", irrevocably. A future
+revision that needs a different wordlist for the same natural language <bcp14>MUST</bcp14>
+allocate a distinguishable new tag (for example a BCP 47 variant subtag); it
+<bcp14>MUST NOT</bcp14> rebind an already-assigned tag. Under this rule the language tag alone
+suffices to identify the wordlist, and existing URNs can never become ambiguous.</t>
+
+<t><strong>Critical:</strong> Encoding and decoding <bcp14>MUST</bcp14> use the same wordlist identity
+(language tag, version, and digest).</t>
 
 </section>
 </section>
@@ -434,7 +503,7 @@ file <bcp14>SHOULD</bcp14> carry their own published digest; the reference distr
 latitude:     float  # -90.0 to 90.0 (degrees)
 longitude:    float  # -180.0 to 180.0 (degrees)
 max_precision: int   # 1-6 words (default: 3)
-wordlist:     array  # Array of 2,048 words (BIP-39)
+wordlist:     array  # Canonical English BIP-39 array of 2,048 words
 
 # Note: altitude is NOT encoded into the word phrase. It is carried as
 # a separate OPTIONAL field of the URN form (Section "URN Format"),
@@ -480,7 +549,8 @@ FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
     KEY PROPERTIES:
     1. Each word encodes 2 geohash characters (10 bits)
     2. BIP-39 wordlist (2048 = 11 bits) gives 1 spare bit for parity
-    3. Fully reversible: words → geohash is deterministic O(1) operation
+    3. Lossless at the geohash level:
+       words → geohash is deterministic O(1)
     4. Prefix-preserving: shorter phrases are prefixes of longer ones
     """
     base32_alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
@@ -596,7 +666,7 @@ Output:
 
 <figure><artwork><![CDATA[
 phrase:   string  # "word1.word2.word3..." (variable length)
-wordlist: array   # BIP-39 wordlist (2,048 words)
+wordlist: array   # Canonical English BIP-39 wordlist (2,048 words)
 ]]></artwork></figure>
 
 </section>
@@ -613,8 +683,9 @@ tokens = split(phrase, ".")
 
 # Detect and strip an optional terminal checksum word. Checksum words
 # are disjoint from BIP-39, so this trailing-word test is unambiguous.
+# CHECKSUM_ALL = CHECKSUM_CRC_32 union CHECKSUM_ADD_31.
 checksum_word = NULL
-IF length(tokens) >= 2 AND tokens[last] IN CHECKSUM_32:
+IF length(tokens) >= 2 AND tokens[last] IN CHECKSUM_ALL:
     checksum_word = tokens[last]
     words = tokens[0 : length(tokens) - 1]   # location words only
 ELSE:
@@ -626,6 +697,9 @@ word_count = length(words)
 IF word_count < 1 OR word_count > 6:
     RAISE ERROR "Bad phrase length: must be 1-6 location words"
 
+# Fast-path format check. The bounds shown are those of the English
+# wordlist; future wordlists use the bounds of the wordlist in use.
+# The authoritative check is wordlist membership (Step 2).
 FOR each word IN words:
     IF NOT is_lowercase_alphabetic(word):
         RAISE ERROR "Invalid word format"
@@ -840,7 +914,7 @@ END FUNCTION
 
 <t><list style="symbols">
   <t><strong>Error Detection:</strong> Detects any odd number of bit flips in the 11-bit word index</t>
-  <t><strong>Probability:</strong> 50% chance of detecting an even number of bit flips</t>
+  <t><strong>Even Bit Flips:</strong> Does not detect exact even-bit-flip corruptions in the 11-bit word index</t>
   <t><strong>No False Positives:</strong> Valid words always pass parity check</t>
   <t><strong>Zero Overhead:</strong> No additional words required</t>
   <t><strong>Prefix Preserving:</strong> Shorter phrases remain valid prefixes</t>
@@ -862,62 +936,118 @@ transposition errors are the job of the optional terminal checksum
 
 <section anchor="purpose-1"><name>Purpose</name>
 
-<t>An optional terminal checksum word <bcp14>MAY</bcp14> be appended to any phrase to provide phrase-level error detection for transmission errors. The terminal checksum:</t>
+<t>An optional terminal checksum word <bcp14>MAY</bcp14> be appended to any phrase to provide phrase-level error detection for transmission errors in the location words. The terminal checksum:</t>
 
 <t><list style="numbers" type="1">
-  <t>Uses a distinct 32-word vocabulary (auto-detectable)</t>
-  <t>Validates the entire phrase (word substitution, omission, transposition)</t>
+  <t>Uses vocabularies disjoint from the location wordlist (auto-detectable)</t>
+  <t>Validates the location words (word substitution, omission, transposition)</t>
   <t>Provides near-uniform distribution for optimal error detection</t>
   <t>Complements per-word LSB parity for two-layer error detection</t>
+  <t>Identifies, by the word itself, which of the two checksum methods produced it</t>
 </list></t>
 
 </section>
-<section anchor="checksum-wordlist"><name>Checksum Wordlist</name>
+<section anchor="checksum-wordlists"><name>Checksum Wordlists</name>
 
-<t>The terminal checksum uses a 32-word vocabulary distinct from the BIP-39 location wordlist:</t>
+<t>A terminal checksum word is drawn from one of <strong>two</strong> disjoint vocabularies.
+Which vocabulary the word belongs to identifies the method that produced it, so
+a validator always knows which checksum to compute. Together they form the
+63-word checksum vocabulary, written <spanx style="verb">CHECKSUM_ALL</spanx> below.</t>
+
+<t>The two vocabularies differ in size because the methods reduce modulo different
+numbers: CRC-8 selects one of 32 words (<spanx style="verb">crc MOD 32</spanx>), the additive method one
+of 31 (<spanx style="verb">total MOD 31</spanx>). The prime modulus is required for the additive method's
+error detection to be uniform; see "Effective strength" below.</t>
+
+<t><spanx style="verb">CHECKSUM_CRC_32</spanx> — used by the canonical CRC-8 method:</t>
 
 <figure><artwork><![CDATA[
-# Colors (indices 0-15)
-jade, amber, khaki, teal, ruby, mint, azure, onyx,
-saffron, white, gray, slate, pewter, lilac, fawn, beige
+# indices 0-15
+amber, ruby, scarlet, emerald, burgundy, crimson, lilac, indigo,
+penguin, starling, walrus, chipmunk, platypus, standard, statue, rascal
 
-# Animals (indices 16-31)
-bear, swan, emu, robin, jay, lark, moose, newt,
-otter, owl, quail, seal, gecko, puffin, toad, wren
+# indices 16-31
+mustard, hamlet, reactor, shaman, spectrum, sonar, relic, tactic,
+pilgrim, triad, orchid, tuxedo, outpost, pendant, hermit, surplus
 ]]></artwork></figure>
 
-<t>These words are:
-- <strong>Distinct</strong>: Never overlap with the BIP-39 location words
-- <strong>Memorable</strong>: Colors and animals are universally understood
-- <strong>Phonetically clear</strong>: Easy to communicate verbally over radio/phone</t>
+<t><spanx style="verb">CHECKSUM_ADD_31</spanx> — used by the hand-computable additive method (31 words):</t>
 
-<t><strong>Language independence:</strong> The terminal checksum vocabulary is the <strong>same 32
-English words above regardless of the location-word language</strong>. This keeps the
-checksum auto-detection rule simple and uniform across languages, and is what
-the reference implementation does (a single <spanx style="verb">CHECKSUM_32</spanx> table). A localized
-checksum vocabulary is NOT defined by this document.</t>
+<figure><artwork><![CDATA[
+# indices 0-15
+chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet,
+mantis, shipyard, pretzel, fathom, stampede, tantrum, plankton,
+sawdust, tapestry
 
-<t><strong>Disjointness requirement (normative):</strong> Auto-detection (Step 1 of decoding)
-relies on the final token being a location word XOR a checksum word. The
-checksum vocabulary therefore <bcp14>MUST</bcp14> be disjoint from every supported BIP-39
-location wordlist under BOTH of the following rules:</t>
+# indices 16-30
+stardust, tempest, gambit, octave, tarmac, tinder, poncho, tremor,
+helix, stigma, remnant, nutmeg, anvil, cadence, trinket
+]]></artwork></figure>
 
-<t><list style="numbers" type="1">
-  <t><strong>Exact match:</strong> no checksum word equals any location word.</t>
-  <t><strong>BIP-39 four-letter identity:</strong> BIP-39 identifies a word by its first four
-letters, so no checksum word may share its first four letters with any
-location word. (Without this rule, "crow" and "crowd", or "stork" and
-"story", are indistinguishable to a BIP-39 decoder.)</t>
-</list></t>
+<t>Every one of these 63 words satisfies the selection criteria below, which are
+mechanically checked; see "Vocabulary Selection".</t>
 
-<t>The 32-word vocabulary in this document has been verified to satisfy both rules
-against all ten official BIP-39 wordlists (English, Spanish, French, Italian,
-Czech, Portuguese, Japanese, Korean, Chinese Simplified, and Chinese
-Traditional); the four-letter rule is applied to the six Latin-script lists,
-and exact disjointness to all ten. An implementation that adds support for any
-other location wordlist <bcp14>MUST</bcp14> re-verify both rules against it and <bcp14>MUST NOT</bcp14> use
-terminal checksums with a wordlist that violates either, until the checksum
-vocabulary is amended to restore disjointness.</t>
+<t><strong>Language independence:</strong> Both checksum vocabularies are the <strong>same 63 English
+words above for every wordlist defined by this document or a future revision</strong>.
+This keeps the checksum auto-detection rule simple and uniform across languages.
+A localized checksum vocabulary is NOT defined by this document.</t>
+
+</section>
+<section anchor="vocabulary-selection"><name>Vocabulary Selection</name>
+
+<t>Auto-detection (Step 1 of decoding) relies on the final token being a location
+word XOR a checksum word, and method detection relies on a checksum word
+belonging to exactly one of the two vocabularies. A checksum word that is
+confusable with a location word therefore does not merely corrupt a checksum: it
+changes whether the phrase is read as having a checksum at all.</t>
+
+<t>"Confusable" has three independent meanings, and each <bcp14>MUST</bcp14> be checked separately.</t>
+
+<t><strong>Written (normative).</strong> A checksum word <bcp14>MUST NOT</bcp14> equal any location word in any
+supported wordlist, nor equal any word in the other checksum vocabulary. It <bcp14>MUST
+NOT</bcp14> be obtainable from a location word, or that word from it, by adding or
+removing up to two letters at the end. (Without this, "crow" and "crowd", or
+"seal" and BIP-39 "sea", are one slip apart.)</t>
+
+<t><strong>Spoken (normative).</strong> A checksum word <bcp14>MUST</bcp14> be at least two phonemes distant
+from every location word in the wordlist in use, and from every other checksum
+word, measured as edit distance over the word's phoneme sequence ignoring
+stress. It <bcp14>MUST</bcp14> have two or three syllables. (Without this, "stork" and "story",
+or "gray" and the location word "grape", differ by a single phoneme over a noisy
+channel. Note that a prefix rule does not catch these, and the phoneme rule does
+not catch "crow"/"crowd"; both rules are required.)</t>
+
+<t><strong>Spellable and familiar (recommended).</strong> A word that cannot be spelled from
+hearing it said aloud, or that a speaker does not know, is unusable in the field
+whatever its formal properties. Checksum words therefore <bcp14>SHOULD</bcp14> be 4-8 letters
+with no doubled letter, no letter group whose sound does not determine its
+spelling (<spanx style="verb">ph</spanx>, <spanx style="verb">ps</spanx>, <spanx style="verb">gn</spanx>, <spanx style="verb">kn</spanx>, <spanx style="verb">wr</spanx>, <spanx style="verb">qu</spanx>, <spanx style="verb">eu</spanx>, <spanx style="verb">oi</spanx>, <spanx style="verb">gh</spanx>, <spanx style="verb">ough</spanx>), at most
+one silent letter, and at most one unstressed reduced vowel — an unstressed
+schwa can be written a, e, i, o or u, so "alabaster" cannot be spelled from
+sound. They <bcp14>SHOULD</bcp14> occur at least 0.5 times per million words of spoken English.</t>
+
+<t>Notably, this document does NOT require the checksum vocabulary to satisfy
+BIP-39's "first four letters identify a word" rule. That rule exists to support
+truncated entry; SayWhere never truncates a word, and its decoder performs an
+exact wordlist lookup. Applied across the six Latin-script wordlists the rule
+rejects Romance cognates (<spanx style="verb">cobalt</spanx>, <spanx style="verb">magenta</spanx>, <spanx style="verb">crimson</spanx>, <spanx style="verb">emerald</spanx>) that are
+neither a written nor a spoken hazard, exhausting the usable vocabulary for no
+benefit. The written and spoken rules above target the two real hazards directly.</t>
+
+<t>The 63 words in this document have been verified against the canonical English
+wordlist and, to support future extension, against the other nine official
+BIP-39 wordlists (Spanish, French, Italian, Czech, Portuguese, Japanese, Korean,
+Chinese Simplified, and Chinese Traditional): exact and prefix disjointness
+against all ten, and the phoneme rule against English, for which a pronouncing
+dictionary is available. An implementation that adds support for any other
+location wordlist <bcp14>MUST</bcp14> re-verify the written rule against it, <bcp14>SHOULD</bcp14> re-verify
+the spoken rule where a pronouncing dictionary exists, and <bcp14>MUST NOT</bcp14> use terminal
+checksums with a wordlist that violates the written rule until the checksum
+vocabularies are amended to restore disjointness.</t>
+
+<t>The reference implementation ships <spanx style="verb">scripts/checksum_vocab.py</spanx>, which downloads
+the wordlists and the CMU Pronouncing Dictionary and checks each rule; its
+<spanx style="verb">verify</spanx> subcommand reproduces the result above.</t>
 
 </section>
 <section anchor="crc-8-algorithm"><name>CRC-8 Algorithm</name>
@@ -967,7 +1097,7 @@ FUNCTION compute_terminal_checksum_crc8(location_words, wordlist):
     # Step 4: Map to checksum word
     checksum_index = crc MOD 32
 
-    RETURN CHECKSUM_32[checksum_index]
+    RETURN CHECKSUM_CRC_32[checksum_index]
 END FUNCTION
 ]]></artwork></figure>
 
@@ -975,51 +1105,58 @@ END FUNCTION
 
 <t><strong>Effective strength:</strong> The full 8-bit CRC-8 is computed for good mixing, but
 only the low 5 bits are retained (<spanx style="verb">crc MOD 32</spanx>) so the result selects one of the
-32 checksum words. The terminal checksum therefore provides <strong>5 effective bits</strong>,
-i.e. a 1-in-32 (~3.1%) residual false-negative rate, not full 8-bit strength.
-This is an error-detection mechanism, not an integrity or authentication
-mechanism (see <xref target="security-considerations"/>).</t>
+32 CRC checksum words. The terminal checksum therefore provides <strong>5 effective
+bits</strong>, i.e. a 1-in-32 (~3.1%) residual false-negative rate, not full 8-bit
+strength. Because the checksum word identifies its own method, a validator
+computes exactly one checksum; the residual rate is 1/32 and not 2/32. This is
+an error-detection mechanism, not an integrity or authentication mechanism (see
+<xref target="security-considerations"/>).</t>
 
-<t><strong>Properties:</strong>
-- <strong>Distribution:</strong> Near-uniform across the 32 words (sampled chi-square statistics over 32 bins fall well below the ~44.3 rejection threshold at 31 degrees of freedom; the exact value varies by sample)
-- <strong>Residual error rate:</strong> ~1 in 32 (~3.1%) undetected for random corruption
-- <strong>Computation:</strong> Fast with a 256-entry lookup table (~1 operation per byte)
-- <strong>Implementation:</strong> Available in all programming languages</t>
+<t><strong>Properties:</strong></t>
+
+<t><list style="symbols">
+  <t><strong>Distribution:</strong> Near-uniform across the 32 words (sampled chi-square statistics over 32 bins fall well below the ~44.3 rejection threshold at 31 degrees of freedom; the exact value varies by sample)</t>
+  <t><strong>Residual error rate:</strong> ~1 in 32 (~3.1%) undetected for random corruption, measured consistently across substitution, transposition and omission</t>
+  <t><strong>Computation:</strong> Fast with a 256-entry lookup table (~1 operation per byte)</t>
+  <t><strong>Implementation:</strong> Available in all programming languages</t>
+</list></t>
 
 <t><strong>Key Insight:</strong> Computing the CRC over the 11-bit word indices rather than over the phrase string eliminates structural biases from dots and letter frequencies, giving a near-uniform spread of the 5 retained bits across the 32 checksum words.</t>
 
 </section>
 <section anchor="examples"><name>Examples</name>
 
-<t><strong>Example 1: New York City</strong>
-~~~~
-Location: "grape.column.hip"</t>
+<t><strong>Example 1: New York City</strong></t>
 
-<t>CRC-8 Calculation:
+<figure><artwork><![CDATA[
+Location: "grape.column.hip"
+
+CRC-8 Calculation:
   Word indices: [814, 366, 863]
-  Bit length:   3 words x 11 bits = 33 bits -&gt; 5 bytes
+  Bit length:   3 words x 11 bits = 33 bits -> 5 bytes
   Packed bytes: [0x65, 0xC5, 0xB9, 0xAF, 0x80]
   CRC-8 (polynomial 0x07, init 0xFF): 0x1E
   Checksum index: 0x1E % 32 = 30
-  Checksum: CHECKSUM_32[30] = "toad"</t>
+  Checksum: CHECKSUM_CRC_32[30] = "hermit"
 
-<t>Result: "grape.column.hip.toad"
-~~~~</t>
+Result: "grape.column.hip.hermit"
+]]></artwork></figure>
 
-<t><strong>Example 2: London</strong>
-~~~~
-Location: "kit.puzzle"</t>
+<t><strong>Example 2: London</strong></t>
 
-<t>CRC-8 Calculation:
+<figure><artwork><![CDATA[
+Location: "kit.puzzle"
+
+CRC-8 Calculation:
   Word indices: [983, 1399]
-  Bit length:   2 words x 11 bits = 22 bits -&gt; 3 bytes
+  Bit length:   2 words x 11 bits = 22 bits -> 3 bytes
   Packed bytes: [0x7A, 0xF5, 0xDC]
   CRC-8 (polynomial 0x07, init 0xFF): 0x84
   Checksum index: 0x84 % 32 = 4
-  Checksum: CHECKSUM_32[4] = "ruby"</t>
+  Checksum: CHECKSUM_CRC_32[4] = "burgundy"
 
-<t>Result: "kit.puzzle.ruby"
-~~~~</t>
+Result: "kit.puzzle.burgundy"
+]]></artwork></figure>
 
 </section>
 <section anchor="encoding-with-terminal-checksum"><name>Encoding with Terminal Checksum</name>
@@ -1031,13 +1168,21 @@ FUNCTION encode_with_checksum(latitude, longitude, num_words):
     # Standard hierarchical encoding
     location_words = encode_location(latitude, longitude, num_words)
 
-    # Compute terminal checksum
-    checksum_word = compute_terminal_checksum(location_words)
+    # Compute terminal checksum (CRC-8 is canonical; emits a
+    # CHECKSUM_CRC_32 word)
+    checksum_word = compute_terminal_checksum_crc8(location_words)
 
     # Append checksum
     RETURN location_words + [checksum_word]
 END FUNCTION
 ]]></artwork></figure>
+
+<t>The terminal checksum is computed over location words only. It does not include
+the language tag, <spanx style="verb">urn:saywhere</spanx> prefix, separators, or any altitude suffix. A
+URN altitude value can therefore be changed without invalidating the terminal
+checksum. Applications that need integrity protection for altitude, language, or
+other URN components <bcp14>MUST</bcp14> provide an external integrity mechanism such as an
+authenticated message, signature, or MAC (see <xref target="security-considerations"/>).</t>
 
 </section>
 <section anchor="decoding-with-checksum-detection"><name>Decoding with Checksum Detection</name>
@@ -1055,16 +1200,23 @@ FUNCTION decode_with_checksum_detection(phrase):
 
     last_word = words[LENGTH(words) - 1]
 
-    # Check if last word is from checksum vocabulary
-    IF last_word IN CHECKSUM_32:
+    # Check if last word is from either checksum vocabulary
+    IF last_word IN CHECKSUM_ALL:
         # Treat as checksum
         location_words = words[0 : LENGTH(words) - 1]
         provided_checksum = last_word
 
-        # Compute expected checksum
-        expected_checksum = compute_terminal_checksum(location_words)
+        # The vocabulary the word belongs to identifies the method.
+        # The two are disjoint, so exactly one branch applies.
+        IF provided_checksum IN CHECKSUM_CRC_32:
+            expected_checksum =
+                compute_terminal_checksum_crc8(location_words)
+        ELSE:
+            expected_checksum =
+                compute_terminal_checksum_additive(location_words)
+        END IF
 
-        # Validate
+        # Validate against that method only
         IF provided_checksum == expected_checksum:
             coordinates = decode_location(location_words)
             RETURN coordinates, checksum_valid=TRUE
@@ -1091,7 +1243,7 @@ END FUNCTION
   <t><strong>Word addition</strong>: Unintended extra words</t>
 </list></t>
 
-<t><strong>Detection Rate</strong>: 5-bit checksum provides ~97% detection of transmission errors (1/32 false negative rate).</t>
+<t><strong>Detection Rate</strong>: The 5-bit checksum provides ~97% detection of transmission errors (1/32 false-negative rate). This holds because the checksum word identifies its own method, so exactly one checksum is computed and compared.</t>
 
 </section>
 <section anchor="two-layer-error-detection"><name>Two-Layer Error Detection</name>
@@ -1113,45 +1265,55 @@ END FUNCTION
       <c>After all words decoded</c>
 </texttable>
 
-<t><strong>Example: Error caught by terminal checksum</strong>
-~~~~
-Sent: "grape.column.hip.toad"
-Received: "grape.color.hip.toad" (column → color)</t>
+<t><strong>Example: Error caught by terminal checksum</strong></t>
+
+<figure><artwork><![CDATA[
+Sent: "grape.column.hip.hermit"
+Received: "grape.color.hip.hermit" (column → color)
+
+# LSB parity passes (both valid BIP-39 words)
+# Terminal checksum fails:
+expected = crc8_checksum(["grape", "color", "hip"]) -> "burgundy"
+received = "hermit"
+# Error detected! ✗ ("burgundy" != "hermit")
+]]></artwork></figure>
 
 </section>
-</section>
-</section>
-<section anchor="lsb-parity-passes-both-valid-bip-39-words"><name>LSB parity passes (both valid BIP-39 words)</name>
-<t># Terminal checksum fails:
-expected = crc8_checksum(["grape", "color", "hip"]) -&gt; "ruby"
-received = "toad"
-# Error detected! ✗ ("ruby" != "toad")
-~~~~</t>
-
 <section anchor="two-checksum-methods-canonical-vs-manual"><name>Two Checksum Methods (canonical vs. manual)</name>
 
 <t>A terminal checksum word <bcp14>MAY</bcp14> be produced by either of two methods:</t>
 
 <t><list style="numbers" type="1">
-  <t><strong>CRC-8 (canonical, <bcp14>RECOMMENDED</bcp14>):</strong> the algorithm above. Encoders with a
-computer or calculator <bcp14>SHOULD</bcp14> use it.</t>
-  <t><strong>Additive (manual fallback):</strong> the hand-computable method on the field card
-below, for use without a device.</t>
+  <t><strong>CRC-8 (canonical, <bcp14>RECOMMENDED</bcp14>):</strong> the algorithm above. It requires the
+wordlist, to map each location word to its 11-bit index. Encoders with a
+computer <bcp14>SHOULD</bcp14> use it. It emits a word from <spanx style="verb">CHECKSUM_CRC_32</spanx>.</t>
+  <t><strong>Additive (manual):</strong> the hand-computable method on the field card below. It
+needs only the letters of the location words, not the wordlist, so it can be
+applied by a person relaying a phrase without a device. It emits a word from
+<spanx style="verb">CHECKSUM_ADD_31</spanx>. Note that a phrase generated on a device carries a CRC-8
+word, which cannot be checked by hand; the additive method is for phrases a
+person composed or relayed without one.</t>
 </list></t>
 
-<t>The two methods generally select <strong>different</strong> checksum words for the same
-location, so a conformant <strong>validator <bcp14>MUST</bcp14> accept either</strong> — it computes both the
-CRC-8 and the additive checksum for the received location words and treats the
-phrase as valid if the supplied checksum word equals <strong>either</strong> result. This
-matches the reference <spanx style="verb">validate-terminal-checksum</spanx>, which returns <spanx style="verb">crc8-valid</spanx>,
-<spanx style="verb">simple-valid</spanx>, or <spanx style="verb">invalid</spanx>. The generator's choice of method does not need to
-be signaled in the phrase.</t>
+<t>The two methods generally select different checksum words for the same location.
+Because the two vocabularies are disjoint, <strong>the checksum word identifies the
+method that produced it</strong>: a validator determines the method from the word and
+computes only that checksum. A phrase is valid if and only if the supplied word
+equals the result of its own method.</t>
 
+<t>A validator <bcp14>MUST NOT</bcp14> accept a checksum word merely because it matches the <em>other</em>
+method's result — that cannot occur, since the vocabularies are disjoint — and
+<bcp14>MUST NOT</bcp14> compute both and accept either. Doing so would double the residual
+false-negative rate from 1/32 to approximately 2/32.</t>
+
+</section>
 <section anchor="field-verification-manual-additive-checksum"><name>Field Verification (manual additive checksum)</name>
 
-<t>The additive checksum sums the letter values of every letter in every location
-word, modulo 32. It is hand-computable with the printed reference card below and
-matches the reference <spanx style="verb">compute-terminal-checksum-simple</spanx>.</t>
+<t>The additive checksum multiplies each location word's letter-sum by that word's
+1-based position, sums the results, and reduces modulo <strong>31</strong>. The position
+weighting makes the checksum sensitive to word order: without it, a sum of
+letters is unchanged by transposing two words, and every permutation of a phrase
+would validate.</t>
 
 <figure><artwork><![CDATA[
 SAYWHERE ADDITIVE CHECKSUM CARD
@@ -1160,57 +1322,108 @@ STEP 1: Letter values
         a=1  b=2  c=3  d=4  e=5  f=6  g=7  h=8  i=9
         j=10 k=11 l=12 m=13 n=14 o=15 p=16 q=17 r=18
         s=19 t=20 u=21 v=22 w=23 x=24 y=25 z=26
-STEP 2: For each LOCATION word, add the values of all its letters
-STEP 3: Add those word-sums together
-STEP 4: Divide the total by 32
-STEP 5: The remainder (0-31) is the checksum index; look it up
+STEP 2: For each LOCATION word, add the values of all its letters;
+        you may subtract 31 whenever a sum reaches 31 to keep it small
+STEP 3: Multiply each word-sum by its position (1st=1, 2nd=2 ...)
+STEP 4: Add the products, subtracting 31 whenever the total
+        reaches 31 or more
+STEP 5: The remainder (0-30) is the checksum index; look it up
 
-   0 jade      8 saffron  16 bear    24 otter
-   1 amber     9 white    17 swan    25 owl
-   2 khaki    10 gray     18 emu     26 quail
-   3 teal     11 slate    19 robin   27 seal
-   4 ruby     12 pewter   20 jay     28 gecko
-   5 mint     13 lilac    21 lark    29 puffin
-   6 azure    14 fawn     22 moose   30 toad
-   7 onyx     15 beige    23 newt    31 wren
+   0 chestnut  8 shipyard 16 stardust 24 helix
+   1 hemlock   9 pretzel  17 tempest  25 stigma
+   2 sycamore 10 fathom   18 gambit   26 remnant
+   3 poplar   11 stampede 19 octave   27 nutmeg
+   4 jasper   12 tantrum  20 tarmac   28 anvil
+   5 bedrock  13 plankton 21 tinder   29 cadence
+   6 garnet   14 sawdust  22 poncho   30 trinket
+   7 mantis   15 tapestry 23 tremor
 ]]></artwork></figure>
+
+<t>Subtracting 31 may be done at any point without changing the result, because
+every operation is modular. Reducing each word-sum as it is built (Step 2)
+keeps word-sums below 31, products at or below 180, and running totals below 211,
+so the computation never requires long division — only addition and repeated
+subtraction of 31. The worked example below uses unreduced sums; the reduced
+route (grape 47→16, column 78→16, hip 33→2, giving 1x16 + 2x16 + 3x2 = 54 →
+23) reaches the same index.</t>
 
 <t><strong>Worked example ("grape.column.hip"):</strong></t>
 
 <figure><artwork><![CDATA[
-grape  : g7 + r18 + a1 + p16 + e5            = 47
-column : c3 + o15 + l12 + u21 + m13 + n14    = 78
-hip    : h8 + i9 + p16                       = 33
-total  = 47 + 78 + 33                        = 158
-index  = 158 MOD 32                          = 30  -> "toad"
+grape  : g7 + r18 + a1 + p16 + e5            = 47   x1 =  47
+column : c3 + o15 + l12 + u21 + m13 + n14    = 78   x2 = 156
+hip    : h8 + i9 + p16                       = 33   x3 =  99
+total  = 47 + 156 + 99                              = 302
+index  = 302 MOD 31                                 =  23  -> "tremor"
 ]]></artwork></figure>
 
-<t>(For this particular location the additive and CRC-8 methods happen to agree on
-"toad"; in general they differ, which is why validators accept either.)</t>
+<t>So the same location may be written <spanx style="verb">grape.column.hip.hermit</spanx> (CRC-8) or
+<spanx style="verb">grape.column.hip.tremor</spanx> (additive). A validator seeing "hermit" knows to
+compute the CRC-8; seeing "tremor" it knows to compute the additive checksum.</t>
+
+<t><strong>Order sensitivity.</strong> Transposing two location words changes the total, because
+each word is weighted by its position:</t>
+
+<figure><artwork><![CDATA[
+grape.hip.column : 1x47 + 2x33 + 3x78 = 347  MOD 31 =  6 -> "garnet"
+hip.column.grape : 1x33 + 2x78 + 3x47 = 330  MOD 31 = 20 -> "tarmac"
+]]></artwork></figure>
+
+<t>Neither equals "tremor", so both transpositions are detected.</t>
+
+<t><strong>Effective strength.</strong> The additive checksum selects one of 31 words, so it
+provides log2(31) = 4.95 effective bits and a residual false-negative rate of
+1/31 (~3.2%). That rate is uniform across substitution, transposition and
+omission, and across every word position, because <strong>31 is prime</strong>: a substitution
+in word <em>i</em> shifts the index by <spanx style="verb">i * delta MOD 31</spanx>, and a transposition of words
+<em>i</em> and <em>j</em> shifts it by <spanx style="verb">(i - j) * delta MOD 31</spanx>. With a prime modulus every
+weight <spanx style="verb">1..6</spanx> and every difference <spanx style="verb">i - j</spanx> is invertible, so a non-zero change to
+the letter sums always changes the checksum word unless <spanx style="verb">delta</spanx> is itself a
+multiple of 31.</t>
+
+<t>A power-of-two modulus does not have this property and <bcp14>MUST NOT</bcp14> be used. Modulo
+32, <spanx style="verb">gcd(4, 32) = 4</spanx>, so a substitution in the fourth word is undetected whenever
+its letter sum shifts by a multiple of 8 — a false-negative rate of ~12.7% at
+that position rather than ~3.2%. Choosing all-odd weights repairs substitution
+but makes every weight difference even, moving the same hole onto transposition.
+Only a modulus coprime to all weights and their differences removes it.</t>
+
+<t>Encoders with a device <bcp14>SHOULD</bcp14> nonetheless prefer CRC-8: it mixes the full
+11-bit word indices rather than their letter sums, costs the generator nothing,
+and gives 1/32 rather than 1/31.</t>
+
+<t><strong>Residual false negatives are real.</strong> ~3.2% of corruptions survive the check.
+For this specific phrase, <spanx style="verb">column.grape.hip</spanx> is one of them: the letter sums of
+"column" and "grape" differ by exactly 31, so swapping the first two words shifts
+the index by <spanx style="verb">(1 - 2) * 31 = -31</spanx>, which is 0 modulo 31, and the corrupted phrase
+still checksums to "tremor". A terminal checksum reduces the chance of accepting
+a corrupted phrase; it does not eliminate it. See <xref target="security-considerations"/>.</t>
 
 </section>
 <section anchor="use-cases-1"><name>Use Cases</name>
 
-<t><strong>Emergency Response</strong>
-~~~~
-Hiker (over radio): "My location is grape column hip toad"
-Dispatcher: <em>validates checksum</em>
+<t><strong>Emergency Response</strong></t>
+
+<figure><artwork><![CDATA[
+Hiker (over radio): "My location is grape column hip hermit"
+Dispatcher: *validates checksum*
 System: ✓ Checksum valid - location confirmed
 Dispatcher: "Coordinates confirmed, dispatching rescue team"
-~~~~</t>
+]]></artwork></figure>
 
-<t><strong>Error Detection</strong>
-~~~~
-Sent: "grape.column.hip.toad"
-Received: "grape.hip.toad" (word dropped)</t>
+<t><strong>Error Detection</strong></t>
 
-<t>System calculates:
-  Expected: compute_terminal_checksum_crc8(["grape", "hip"]) → "owl"
-  Received: "toad"
-  ✗ Mismatch - transmission error detected</t>
+<figure><artwork><![CDATA[
+Sent: "grape.column.hip.hermit"
+Received: "grape.hip.hermit" (word dropped)
 
-<t>Response: "Please repeat location, checksum error detected"
-~~~~</t>
+System calculates:
+  Expected: compute_terminal_checksum_crc8(["grape", "hip"]) → "triad"
+  Received: "hermit"
+  ✗ Mismatch - transmission error detected
+
+Response: "Please repeat location, checksum error detected"
+]]></artwork></figure>
 
 </section>
 </section>
@@ -1220,7 +1433,8 @@ Received: "grape.hip.toad" (word dropped)</t>
 <section anchor="representation"><name>Representation</name>
 
 <t>The <bcp14>OPTIONAL</bcp14> altitude component records vertical position carried in the URN
-form (it is NOT encoded into the word phrase). It is expressed in <strong>metres above
+form (it is NOT encoded into the word phrase and is NOT covered by the terminal
+checksum). It is expressed in <strong>metres above
 the WGS-84 ellipsoid</strong>, following the convention of the <spanx style="verb">geo</spanx> URI scheme
 <xref target="RFC5870"/> and GeoJSON <xref target="RFC7946"/>, both of which fix altitude to metres on the
 WGS-84 datum. Using a single, universally understood unit keeps a SayWhere URN
@@ -1231,9 +1445,9 @@ the <spanx style="verb">geo:</spanx> URIs SayWhere applications already emit.</t
 two digits for sub-metre precision:</t>
 
 <figure><artwork><![CDATA[
-urn:saywhere:en:grape.column.hip.toad:60      # 60 m above the ellipsoid
-urn:saywhere:en:grape.column.hip.toad:60.5    # 60.5 m
-urn:saywhere:en:grape.column.hip.toad:-15     # 15 m below
+urn:saywhere:en:grape.column.hip.hermit:60    # 60 m above the ellipsoid
+urn:saywhere:en:grape.column.hip.hermit:60.5  # 60.5 m
+urn:saywhere:en:grape.column.hip.hermit:-15   # 15 m below
 ]]></artwork></figure>
 
 <t>This document deliberately defines no alternative altitude units. The geo
@@ -1254,15 +1468,33 @@ their boundary; the value on the wire is always ellipsoidal height.</t>
 </section>
 <section anchor="range"><name>Range</name>
 
-<t>The altitude value <bcp14>MUST</bcp14> lie within [-30000, +30000] metres (matching the input
+<t>The altitude value <bcp14>MUST</bcp14> lie within <spanx style="verb">[-30000, +30000]</spanx> metres (matching the input
 validation in the reference implementation). Values outside this range <bcp14>MUST</bcp14> be
 rejected.</t>
 
 </section>
-<section anchor="canonical-form"><name>Canonical Form</name>
+<section anchor="altitude-canonical"><name>Canonical Form</name>
 
-<t>A metre value is written without a leading "+" and without a trailing ".0"; an
-all-zero altitude <bcp14>SHOULD</bcp14> be omitted rather than written as <spanx style="verb">:0</spanx>.</t>
+<t>The parsing grammar in <xref target="urn-format"/> accepts several spellings of the same
+numeric value (<spanx style="verb">60</spanx>, <spanx style="verb">060</spanx>, <spanx style="verb">60.0</spanx>, <spanx style="verb">60.00</spanx>). Exactly one of them is
+canonical. A canonical altitude value:</t>
+
+<t><list style="numbers" type="1">
+  <t>has no leading <spanx style="verb">+</spanx>;</t>
+  <t>has no leading zeros in the integer part (the integer part is either <spanx style="verb">0</spanx>
+or begins with a nonzero digit);</t>
+  <t>has a fractional part only if it is nonzero, with no trailing zeros
+(<spanx style="verb">60.5</spanx>, not <spanx style="verb">60.50</spanx> or <spanx style="verb">60.0</spanx>);</t>
+  <t>is never negative zero (<spanx style="verb">-0</spanx> and <spanx style="verb">-0.0</spanx> <bcp14>MUST NOT</bcp14> be produced); and</t>
+  <t>for the value zero, <bcp14>SHOULD</bcp14> be omitted entirely rather than written as
+<spanx style="verb">:0</spanx>; if written, the canonical spelling is <spanx style="verb">0</spanx>.</t>
+</list></t>
+
+<t>Producers <bcp14>MUST</bcp14> emit the canonical form. Consumers <bcp14>MUST</bcp14> accept any altitude
+matching the grammar, <bcp14>MUST</bcp14> interpret it numerically, and <bcp14>MUST</bcp14> reduce it to
+canonical form before any lexical comparison of URNs
+(see "Rules for Lexical Equivalence" in the IANA registration): non-canonical
+spellings denote the same location but are not lexically equivalent strings.</t>
 
 </section>
 <section anchor="application-quantization-non-normative"><name>Application Quantization (non-normative)</name>
@@ -1307,22 +1539,54 @@ urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 
 <t><list style="symbols">
   <t><spanx style="verb">urn:saywhere</spanx> - Namespace identifier (fixed)</t>
-  <t><spanx style="verb">{language}</spanx> - Language tag (BCP 47): a 2-letter ISO 639-1 code, optionally
-with a script subtag for languages that need it, e.g. <spanx style="verb">en</spanx>, <spanx style="verb">es</spanx>, <spanx style="verb">fr</spanx>, <spanx style="verb">it</spanx>,
-<spanx style="verb">ja</spanx>, <spanx style="verb">ko</spanx>, <spanx style="verb">cs</spanx>, <spanx style="verb">pt</spanx>, <spanx style="verb">zh-hans</spanx>, <spanx style="verb">zh-hant</spanx>. A bare ISO 639-1 code cannot
-distinguish Simplified from Traditional Chinese, so the script subtag is
-<bcp14>REQUIRED</bcp14> for those.</t>
+  <t><spanx style="verb">{lang}</spanx> - Language tag (BCP 47). For SayWhere version 1.0.0, the only
+conformant value is <spanx style="verb">en</spanx>, identifying the pinned English wordlist in
+<xref target="wordlist-specification"/>. Each tag is permanently bound to exactly one
+wordlist digest (see "Wordlist Identity and Versioning"), so the tag alone
+identifies the wordlist. Future revisions <bcp14>MAY</bcp14> define additional language
+tags, including script subtags where needed (for example, to distinguish
+Simplified from Traditional Chinese).</t>
   <t><spanx style="verb">{word1}.{word2}.…</spanx> - One to six BIP-39 location words</t>
-  <t><spanx style="verb">{checksum}</spanx> - <bcp14>OPTIONAL</bcp14> terminal checksum word (from the 32-word vocabulary)</t>
+  <t><spanx style="verb">{checksum}</spanx> - <bcp14>OPTIONAL</bcp14> terminal checksum word, from the 63-word checksum
+vocabulary (32 CRC-8 words or 31 additive words; see <xref target="checksum-computation"/>)</t>
   <t><spanx style="verb">{altitude}</spanx> - <bcp14>OPTIONAL</bcp14> signed altitude in metres above the WGS-84 ellipsoid
 (with an <bcp14>OPTIONAL</bcp14> two-digit fraction), per <xref target="RFC5870"/>. See
 <xref target="altitude-support"/>.</t>
 </list></t>
 
-<t>The terminal checksum, when present, <bcp14>MUST</bcp14> be from the 32-word checksum
-vocabulary, which is disjoint from the location wordlist. This is what lets a
-parser decide whether the final word of a phrase is a location word or the
-terminal checksum.</t>
+<t>The terminal checksum, when present, <bcp14>MUST</bcp14> be from the 63-word checksum
+vocabulary, which is disjoint from every supported location wordlist. This is
+what lets a parser decide whether the final word of a phrase is a location
+word or the terminal checksum.</t>
+
+<t>The terminal checksum covers only <spanx style="verb">{word1}.{word2}.…{wordN}</spanx>. It does not cover
+<spanx style="verb">{lang}</spanx> or <spanx style="verb">{altitude}</spanx>.</t>
+
+</section>
+<section anchor="non-ascii-location-words"><name>Non-ASCII Location Words</name>
+
+<t>URN syntax (<xref target="RFC8141"/>) permits only a subset of ASCII. The English wordlist
+defined by this version is written literally because all location words consist
+only of <spanx style="verb">a-z</spanx>; a conformant SayWhere 1.0.0 URN therefore contains no
+percent-encoded triplets. For future revisions that define wordlists containing
+characters outside <spanx style="verb">a-z</spanx> (accented Latin words or non-Latin scripts), the
+following procedures apply, so that lexical comparison never has to decode
+percent-encoding:</t>
+
+<t><strong>Generation.</strong> Normalize the word to Unicode Normalization Form C (NFC),
+encode it as UTF-8, and percent-encode every octet outside <spanx style="verb">a-z</spanx> using
+uppercase hexadecimal digits. BIP-39 publishes some wordlists in decomposed
+form (NFKD); the NFC step is applied to the published word before encoding.</t>
+
+<t><strong>Consumption.</strong> Percent-decode the word, interpret the octets as UTF-8,
+normalize to NFC, and look the result up in the wordlist (comparing against
+the NFC form of each published word). A word that is not valid UTF-8 after
+decoding, or not found in the wordlist after normalization, is invalid.</t>
+
+<t>Because every generator normalizes to NFC before encoding, a given word has
+exactly one conformant percent-encoded spelling, and URN equivalence can be
+determined on the encoded strings alone (see "Rules for Lexical Equivalence"
+in the IANA registration, following Section 3.1 of <xref target="RFC8141"/>).</t>
 
 </section>
 <section anchor="examples-1"><name>Examples</name>
@@ -1332,29 +1596,27 @@ terminal checksum.</t>
 urn:saywhere:en:grape.column.hip
 
 # With terminal checksum
-urn:saywhere:en:grape.column.hip.toad
+urn:saywhere:en:grape.column.hip.hermit
 
 # With altitude: 60 metres above the WGS-84 ellipsoid
-urn:saywhere:en:grape.column.hip.toad:60
+urn:saywhere:en:grape.column.hip.hermit:60
 
 # Sub-metre precision: 60.5 metres
-urn:saywhere:en:grape.column.hip.toad:60.5
+urn:saywhere:en:grape.column.hip.hermit:60.5
 
 # Underground: 15 metres below the ellipsoid
-urn:saywhere:en:grape.column.hip.toad:-15
+urn:saywhere:en:grape.column.hip.hermit:-15
 
-# Spanish location words (no checksum)
-urn:saywhere:es:manzana.montana.atardecer
-
-# French location words (no checksum) with altitude 15 m
-urn:saywhere:fr:pomme.montagne.coucher:15
+# Future non-English wordlists can use NFC + percent-encoded UTF-8
+# once their wordlist identity is defined by a revision
+# of this document.
 ]]></artwork></figure>
 
-<t>The checksum vocabulary is language-independent (the 32 English color/animal
-words). A non-English phrase that carries a terminal checksum therefore appends
+<t>The checksum vocabularies are language-independent (the same 63 English words).
+A future non-English phrase that carries a terminal checksum therefore appends
 one of those same English words; it is NOT translated. Localized checksum
-examples are omitted here because they require the corresponding BIP-39 language
-wordlist to compute and to verify disjointness (see "Optional Terminal
+examples are omitted here because they require the corresponding wordlist
+identity to be pinned and verified for disjointness (see "Optional Terminal
 Checksum").</t>
 
 </section>
@@ -1363,13 +1625,18 @@ Checksum").</t>
 <figure><sourcecode type="abnf"><![CDATA[
 saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
-; language: ISO 639-1, optional script subtag, e.g. en, es, zh-hans
+; language: extensible BCP 47 subset. This version defines only "en".
 language     = 2lower [ "-" 4lower ]
 
 ; phrase: 1 to 6 location words, optional trailing checksum word
 phrase       = location *5( "." location ) [ "." checksum ]
-location     = 3*8lower            ; a BIP-39 word
-checksum     = 3*8lower            ; a terminal checksum word
+location     = 1*24wchar          ; a word from the language wordlist
+checksum     = 4*8lower           ; a terminal checksum word
+
+; non-ASCII wordlist characters are NFC-normalized UTF-8,
+; percent-encoded per RFC 8141
+wchar        = lower / pct-encoded
+pct-encoded  = "%" HEXDIG HEXDIG
 
 ; altitude: signed metres above the WGS-84 ellipsoid (RFC 5870).
 ; Value MUST be within [-30000, 30000].
@@ -1377,17 +1644,22 @@ altitude     = [ "-" ] 1*5DIGIT [ "." 1*2DIGIT ]
 
 lower        = %x61-7A             ; lowercase a-z
 DIGIT        = %x30-39             ; 0-9
+HEXDIG       = DIGIT / %x41-46 / %x61-66   ; 0-9, A-F, a-f
 ]]></sourcecode></figure>
 
 <t>The grammar deliberately cannot distinguish <spanx style="verb">location</spanx> from <spanx style="verb">checksum</spanx>
-syntactically (both are 3-8 lowercase letters). The distinction is <strong>semantic</strong>:
-a <spanx style="verb">checksum</spanx> is a member of the 32-word checksum vocabulary, which is disjoint
-from every supported BIP-39 wordlist. A parser therefore treats a trailing word
-as the terminal checksum if and only if it belongs to that vocabulary. The
+syntactically (every <spanx style="verb">checksum</spanx> also matches the <spanx style="verb">location</spanx> production). The
+distinction is <strong>semantic</strong>: a <spanx style="verb">checksum</spanx> is a member of the 63-word checksum
+vocabulary, which is disjoint from every supported BIP-39 wordlist. A parser
+therefore treats a trailing word as the terminal checksum if and only if it
+belongs to that vocabulary. For the English wordlist every location word also
+matches the narrower production <spanx style="verb">3*8lower</spanx>. The
 <spanx style="verb">altitude</spanx> value is signed metres above the WGS-84 ellipsoid (see
-<xref target="altitude-support"/>) and <bcp14>MUST</bcp14> be within [-30000, 30000]; values outside that
-range <bcp14>MUST</bcp14> be rejected. URN comparison is case-insensitive per the IANA
-registration; the canonical form is lowercase.</t>
+<xref target="altitude-support"/>) and <bcp14>MUST</bcp14> be within <spanx style="verb">[-30000, 30000]</spanx>; values outside that
+range <bcp14>MUST</bcp14> be rejected. URN comparison follows the lexical equivalence rules of
+the IANA registration: unencoded letters compare case-insensitively (the
+canonical form is lowercase) and percent-encoded triplets compare with
+uppercase hexadecimal digits, without decoding.</t>
 
 </section>
 </section>
@@ -1419,10 +1691,13 @@ registration; the canonical form is lowercase.</t>
   <t><strong>Accidental Errors Only</strong>: Checksums ONLY detect accidental transmission/transcription errors, not deliberate tampering</t>
   <t><strong>Not Security Critical</strong>: Do not rely on checksums for security-critical applications requiring authenticated location data</t>
   <t><strong>Malicious Modification</strong>: An attacker can easily generate valid phrases with correct checksums for arbitrary locations</t>
-  <t><strong>Limited Entropy</strong>: Terminal checksum uses only 5 bits (32 values), providing ~3% false negative rate</t>
+  <t><strong>Limited Entropy</strong>: Terminal checksum provides only about 5 bits (32 CRC-8 values or 31 additive values), giving a ~3% false negative rate</t>
 </list></t>
 
-<t>The terminal checksum is designed for <strong>error detection</strong> (communication integrity), not <strong>security</strong> (adversarial protection).</t>
+<t>The terminal checksum is designed for <strong>error detection</strong> (communication
+integrity), not <strong>security</strong> (adversarial protection). It covers only the
+location words, so it does not detect corruption or tampering of the URN
+language tag or altitude suffix.</t>
 
 <t>Applications requiring authenticated location assertions should implement additional cryptographic signatures or message authentication codes.</t>
 
@@ -1435,7 +1710,7 @@ registration; the canonical form is lowercase.</t>
   <t><strong>Verification Required</strong>: Implementations <bcp14>MUST</bcp14> verify wordlist integrity using cryptographic checksums (SHA-256 or better recommended)</t>
   <t><strong>Corruption Impact</strong>: Corrupted or modified wordlists produce incorrect encodings that may place users in unintended or dangerous locations</t>
   <t><strong>Supply Chain Security</strong>: Consider signing wordlist files for distribution and verifying signatures before use</t>
-  <t><strong>Version Control</strong>: Implementations should verify the wordlist version matches the expected version for the encoding/decoding operation</t>
+  <t><strong>Identity Control</strong>: Implementations should verify the wordlist language tag, version, and digest match the expected identity for the encoding/decoding operation</t>
 </list></t>
 
 <t>A compromised wordlist could enable man-in-the-middle attacks where locations are systematically mistranslated.</t>
@@ -1452,13 +1727,15 @@ registration; the canonical form is lowercase.</t>
 </list></t>
 
 </section>
+</section>
 <section anchor="intellectual-property-considerations"><name>Intellectual Property Considerations</name>
 
 <t>The authors are aware of proprietary word-based geocoding systems, including
 methods patented by What3Words Limited (for example WO2014170646A1, priority
 2013-04-19, and related national patents). This section is an informational
-disclosure under RFC 8179. It is not legal advice and makes no assertion about
-the validity, scope, or applicability of any third-party right.</t>
+disclosure in the spirit of <xref target="RFC8179"/>. It is not legal advice and makes no
+assertion about the validity, scope, or applicability of any third-party
+right.</t>
 
 <t>SayWhere is built on prior art that predates those filings -- geohash spatial
 indexing (Niemeyer, 2008) -- combined with the openly published BIP-39 wordlist
@@ -1496,10 +1773,9 @@ reference implementation is released under the GNU GPL v3.</t>
 
 <t>Implementers deploying SayWhere commercially in jurisdictions where word-based
 geocoding patents exist <bcp14>SHOULD</bcp14> obtain their own freedom-to-operate analysis from
-qualified patent counsel. Per RFC 8179, the IETF takes no position on the
+qualified patent counsel. Per <xref target="RFC8179"/>, the IETF takes no position on the
 validity or applicability of any claimed intellectual property right.</t>
 
-</section>
 </section>
 <section anchor="iana-considerations"><name>IANA Considerations</name>
 
@@ -1520,7 +1796,7 @@ validity or applicability of any claimed intellectual property right.</t>
   </dd>
   <dt>Date:</dt>
   <dd>
-    <t>2026-06-20</t>
+    <t>2026-07-10</t>
   </dd>
   <dt>Declared registrant:</dt>
   <dd>
@@ -1548,23 +1824,23 @@ validity or applicability of any claimed intellectual property right.</t>
   </dd>
   <dt>Identifier uniqueness considerations:</dt>
   <dd>
-    <t>Uniqueness is guaranteed by the deterministic encoding algorithm specified in this document. Each combination of geographic coordinate (latitude, longitude), wordlist language, and <bcp14>OPTIONAL</bcp14> altitude field produces a unique URN at a given precision.</t>
+    <t>SayWhere identifiers are deterministic names for geohash cells, not unique names for arbitrary real-valued coordinates. At a given precision, all coordinates that quantize to the same geohash cell produce the same location words. The identifying tuple is the wordlist identity, geohash cell, <bcp14>OPTIONAL</bcp14> terminal checksum form, and <bcp14>OPTIONAL</bcp14> altitude suffix.</t>
   </dd>
   <dt>Identifier persistence considerations:</dt>
   <dd>
-    <t>SayWhere URNs remain valid and decodable as long as the corresponding wordlist version is available. Wordlists follow semantic versioning and are maintained in public repositories for long-term availability.</t>
+    <t>SayWhere URNs remain valid and decodable as long as the corresponding wordlist identity (language tag, version, and digest) is available. Published wordlists are immutable artifacts.</t>
   </dd>
   <dt>Process of identifier assignment:</dt>
   <dd>
-    <t>SayWhere URNs are not centrally assigned. Any party can generate a valid SayWhere URN by applying the deterministic encoding algorithm specified in this document to geographic coordinates.</t>
+    <t>SayWhere URNs are not centrally assigned. Any party can generate a valid SayWhere URN by applying the deterministic encoding algorithm specified in this document to geographic coordinates at a selected precision.</t>
   </dd>
   <dt>Process for identifier resolution:</dt>
   <dd>
-    <t>SayWhere URNs are decoded to geographic coordinates using the deterministic decoding algorithm specified in <xref target="decoding-algorithm"/> of this document. Resolution requires access to the appropriate wordlist version.</t>
+    <t>SayWhere URNs are decoded to geohash cell centers and bounds using the deterministic decoding algorithm specified in <xref target="decoding-algorithm"/> of this document. Resolution requires access to the appropriate wordlist identity.</t>
   </dd>
   <dt>Rules for Lexical Equivalence:</dt>
   <dd>
-    <t>Two SayWhere URNs are lexically equivalent if and only if they are identical after Unicode normalization (NFC) and case normalization (lowercase). The comparison is case-insensitive and performed on Unicode-normalized strings.</t>
+    <t>Two SayWhere URNs are lexically equivalent if and only if they are octet-identical after (1) converting all unencoded ASCII letters in the URN to lowercase, (2) converting the hexadecimal digits of any percent-encoded triplets to uppercase, and (3) reducing the <bcp14>OPTIONAL</bcp14> altitude field to its canonical form (<xref target="altitude-canonical"/>). Percent-encoded triplets are not decoded during comparison, consistent with Section 3.1 of <xref target="RFC8141"/>; this is unambiguous because generators normalize words to NFC before percent-encoding (<xref target="urn-format"/>), so each word has exactly one conformant encoded spelling. URNs conforming to this version (language <spanx style="verb">en</spanx>) contain no percent-encoded triplets.</t>
   </dd>
   <dt>Conformance with URN Syntax:</dt>
   <dd>
@@ -1612,12 +1888,12 @@ FOR index, word IN wordlist:
 
 <t><list style="numbers" type="1">
   <t>All test vectors in <xref target="appendix-test-vectors"/></t>
-  <t>Roundtrip tests (encode → decode → verify coordinates match)</t>
+  <t>Roundtrip tests (encode → decode → verify the original coordinates are contained within the decoded bounds)</t>
   <t>Per-word LSB parity validation tests</t>
   <t>Terminal checksum validation tests (detection and validation)</t>
   <t>Error handling tests (both parity and checksum errors)</t>
   <t>Boundary condition tests (poles, dateline, altitude extremes)</t>
-  <t>Altitude round-trip tests (metres, including sub-metre and negative values)</t>
+  <t>Altitude syntax and canonicalization tests (metres, including sub-metre and negative values; terminal checksums do not cover altitude)</t>
   <t>Checksum error detection tests (substitution, omission, transposition)</t>
 </list></t>
 
@@ -1631,7 +1907,7 @@ FOR index, word IN wordlist:
   <t>License: GNU GPL v3</t>
 </list></t>
 
-<t>Implementations in other languages that pass the test vectors in <xref target="appendix-test-vectors"/> are considered conformant.</t>
+<t>Implementations in other programming languages that pass the test vectors in <xref target="appendix-test-vectors"/> are considered conformant.</t>
 
 </section>
 <section anchor="web-application-demo"><name>Web Application Demo</name>
@@ -1669,21 +1945,39 @@ canonical phrase separator in this specification is the dot (<spanx style="verb"
 
     <references title='Normative References' anchor="sec-normative-references">
 
-
-
-<reference anchor="RFC8141">
+<reference anchor="BIP39" target="https://github.com/bitcoin/bips/blob/c021a5f51ae9d3e71a41eac3dda6dc060fead35d/bip-0039.mediawiki">
+  <front>
+    <title>BIP 0039: Mnemonic code for generating deterministic keys</title>
+    <author initials="M." surname="Palatinus" fullname="Marek Palatinus">
+      <organization></organization>
+    </author>
+    <author initials="P." surname="Rusnak" fullname="Pavol Rusnak">
+      <organization></organization>
+    </author>
+    <author initials="A." surname="Voisine" fullname="Aaron Voisine">
+      <organization></organization>
+    </author>
+    <author initials="S." surname="Bowe" fullname="Sean Bowe">
+      <organization></organization>
+    </author>
+    <date year="2013" month="September"/>
+  </front>
+</reference>
+<reference anchor="RFC8141" target="https://www.rfc-editor.org/info/rfc8141">
   <front>
     <title>Uniform Resource Names (URNs)</title>
-    <author fullname="P. Saint-Andre" initials="P." surname="Saint-Andre"/>
-    <author fullname="J. Klensin" initials="J." surname="Klensin"/>
-    <date month="April" year="2017"/>
-    <abstract>
-      <t>A Uniform Resource Name (URN) is a Uniform Resource Identifier (URI) that is assigned under the "urn" URI scheme and a particular URN namespace, with the intent that the URN will be a persistent, location-independent resource identifier. With regard to URN syntax, this document defines the canonical syntax for URNs (in a way that is consistent with URI syntax), specifies methods for determining URN-equivalence, and discusses URI conformance. With regard to URN namespaces, this document specifies a method for defining a URN namespace and associating it with a namespace identifier, and it describes procedures for registering namespace identifiers with the Internet Assigned Numbers Authority (IANA). This document obsoletes both RFCs 2141 and 3406.</t>
-    </abstract>
+    <author initials="P." surname="Saint-Andre" fullname="P. Saint-Andre">
+      <organization></organization>
+    </author>
+    <author initials="J." surname="Klensin" fullname="J. Klensin">
+      <organization></organization>
+    </author>
+    <date year="2017" month="April"/>
   </front>
   <seriesInfo name="RFC" value="8141"/>
-  <seriesInfo name="DOI" value="10.17487/RFC8141"/>
 </reference>
+
+
 <reference anchor="RFC2119">
   <front>
     <title>Key words for use in RFCs to Indicate Requirement Levels</title>
@@ -1717,24 +2011,6 @@ canonical phrase separator in this specification is the dot (<spanx style="verb"
 
     <references title='Informative References' anchor="sec-informative-references">
 
-<reference anchor="BIP39" target="https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki">
-  <front>
-    <title>BIP 0039: Mnemonic code for generating deterministic keys</title>
-    <author initials="M." surname="Palatinus" fullname="Marek Palatinus">
-      <organization></organization>
-    </author>
-    <author initials="P." surname="Rusnak" fullname="Pavol Rusnak">
-      <organization></organization>
-    </author>
-    <author initials="A." surname="Voisine" fullname="Aaron Voisine">
-      <organization></organization>
-    </author>
-    <author initials="S." surname="Bowe" fullname="Sean Bowe">
-      <organization></organization>
-    </author>
-    <date year="2013" month="September"/>
-  </front>
-</reference>
 <reference anchor="GEOHASH" target="https://en.wikipedia.org/wiki/Geohash">
   <front>
     <title>Geohash</title>
@@ -1827,6 +2103,20 @@ canonical phrase separator in this specification is the dot (<spanx style="verb"
   <seriesInfo name="RFC" value="8126"/>
   <seriesInfo name="BCP" value="26"/>
 </reference>
+<reference anchor="RFC8179" target="https://www.rfc-editor.org/info/rfc8179">
+  <front>
+    <title>Intellectual Property Rights in IETF Technology</title>
+    <author initials="S." surname="Bradner" fullname="S. Bradner">
+      <organization></organization>
+    </author>
+    <author initials="J." surname="Contreras" fullname="J. Contreras">
+      <organization></organization>
+    </author>
+    <date year="2017" month="May"/>
+  </front>
+  <seriesInfo name="RFC" value="8179"/>
+  <seriesInfo name="BCP" value="79"/>
+</reference>
 <reference anchor="GEOWORDS" target="https://mfrank.codeberg.page/GeoWords">
   <front>
     <title>GeoWords</title>
@@ -1843,7 +2133,7 @@ canonical phrase separator in this specification is the dot (<spanx style="verb"
 </references>
 
 
-<?line 1501?>
+<?line 1784?>
 
 <section anchor="geohash-appendix"><name>Geohash Algorithm Details</name>
 
@@ -1918,8 +2208,9 @@ Expected Output (Hierarchical):
 
 Verification:
   - Each phrase is a prefix of the next phrase ✓
-  - Decoding "grape.column" returns coordinates within NYC metro area ✓
-  - Decoding "grape.column.hip" returns precise location ✓
+  - Decoding "grape.column" returns a cell covering the NYC metro area ✓
+  - Decoding "grape.column.hip" returns a cell whose bounds
+    contain the input coordinate ✓
 ]]></artwork></figure>
 
 </section>
@@ -1987,23 +2278,65 @@ Expected Output:
     Packed bytes: [0x65, 0xC5, 0xB9, 0xAF, 0x80]
     CRC-8 (polynomial 0x07, init 0xFF): 0x1E
     Checksum index: 0x1E % 32 = 30
-    Checksum: "toad"
+    Checksum: "hermit"
 
-  Full phrase: "grape.column.hip.toad"
+  Full phrase: "grape.column.hip.hermit"
 
 Validation:
-  - Decoding detects "toad" is from checksum vocabulary ✓
-  - Computes CRC-8 checksum for ["grape", "column", "hip"] → "toad" ✓
-  - Checksum validates, returns coordinates with checksum_valid=true ✓
+  - Decoding detects "hermit" is from CHECKSUM_CRC_32 ✓
+  - Computes CRC-8 checksum for ["grape", "column", "hip"] → "hermit" ✓
+  - Checksum validates, returns cell center and bounds with
+    checksum_valid=true ✓
 
 Error Detection Test:
-  Corrupted: "grape.color.hip.toad" (column->color)
-  Expected CRC-8 for ["grape","color","hip"] -> "ruby" != "toad"
+  Corrupted: "grape.color.hip.hermit" (column->color)
+  Expected CRC-8 for ["grape","color","hip"] -> "burgundy" != "hermit"
   Validation fails, error detected ✓
 ]]></artwork></figure>
 
 </section>
-<section anchor="test-case-5-boundary-coordinates"><name>Test Case 5: Boundary Coordinates</name>
+<section anchor="test-case-5-additive-manual-terminal-checksum"><name>Test Case 5: Additive (manual) Terminal Checksum</name>
+
+<figure><artwork><![CDATA[
+Input:
+  location_phrase: "grape.column.hip"
+  method: additive
+
+  Checksum calculation (position-weighted additive, modulo 31):
+    Letter sums:  grape=47, column=78, hip=33
+    Weighted:     1x47 + 2x78 + 3x33 = 302
+    Checksum index: 302 % 31 = 23
+    Checksum: CHECKSUM_ADD_31[23] = "tremor"
+
+  Full phrase: "grape.column.hip.tremor"
+
+Validation:
+  - "tremor" is in CHECKSUM_ADD_31, not CHECKSUM_CRC_32 ✓
+  - Therefore the additive checksum is computed, not the CRC-8 ✓
+  - Additive checksum for ["grape","column","hip"] -> "tremor" ✓
+
+Transposition Test (the case plain letter-summing cannot detect):
+  Corrupted: "grape.hip.column.tremor"
+  Expected additive: 1x47 + 2x33 + 3x78 = 347, 347 % 31 = 6 -> "garnet"
+  "garnet" != "tremor", error detected ✓
+
+  Corrupted: "hip.column.grape.tremor"
+  Expected additive: 1x33 + 2x78 + 3x47 = 330, 330 % 31 = 20 -> "tarmac"
+  "tarmac" != "tremor", error detected ✓
+
+Residual False Negative (the ~1-in-31 case, shown deliberately):
+  Corrupted: "column.grape.hip.tremor"
+  Expected additive: 1x78 + 2x47 + 3x33 = 271, 271 % 31 = 23 -> "tremor"
+  "tremor" == "tremor", error NOT detected
+  (sum("column") - sum("grape") = 31, so the index shifts by 0 mod 31)
+
+Method Independence:
+  The same location with a CRC-8 checksum is "grape.column.hip.hermit".
+  Both phrases are valid; the trailing word selects the method.
+]]></artwork></figure>
+
+</section>
+<section anchor="test-case-6-boundary-coordinates"><name>Test Case 6: Boundary Coordinates</name>
 
 <t>These vectors pin the geohash tie-break rule (strict greater-than, on-midpoint
 to the lower half) from <xref target="geohash-appendix"/>. All are precision 3 (6 geohash
@@ -2032,486 +2365,630 @@ characters). Generated from the reference implementation.</t>
   </back>
 
 <!-- ##markdown-source:
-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
-EPVgRwszc9lt6pVBHiaY/+xdiV2+4JBm7+MMTGh6g7a3H2qE0WMCgWwYcrQO
-InORqgHzjlQDYDcrsQpg0GCIu5EVv2p8U3Gc9tJwwHXk5A3/FKMXnD++ddzd
-681hRIHHfYCkPVy7WAqh9jdBEy0gSVyFt54cEeQUim3aEJr5OiP+93sBbndx
-dA9Lcey6rQjKVT0b9/IbcBc9Upu3LWWR6ah/CKjaTat+/E5budm8LCklaPoy
-Rdxy/h5ztMJLS5vuWejbUV8dNTebpaat7fbO5VzTt1yUYa0XolQ/vVffKA2L
-pvSwNKzcEpuLk1NOpZFLYpdiqA2MKaMq7op9ZvJrQUhQJfZbl5J8X7UiTOFm
-SMdxLCsNvWvv7JUj1BExzL8QFd1urbdIyHO3a1UXShmPCF762n2EQNr62uDf
-7a+Nhnw6/vqh8Whl7q8fP3Qf7eq/fnQGb3akspDMyc6Xfv+XJPMfE4XnC0p9
-flpBQi9foXP5aOOnvuJtlzA1Da9N5cX+KenEpNPhMgA1zh2en5jNzk69ZSBU
-11xm5RBuZw360rQDkrXQzcC/0lA4CVsdUR+Ac2Avo/FljX5m+DlI8TPG1X/G
-XP4W4q/bBD97/P1kip9fbupErrL84/QSOUxX8GMWZ4hdGicI9vaySrx8C+FL
-Xp6Fzb2o2dDJ4mpiWPHslaBKzRKYSQHL0j7+87/8nwDqyZgld6RlLEuYu8z3
-mVtYsXaJd6Iydzl47v2XXXWYUuhOhen8Dh4nteWCRVmsoOVW5sRt5HKyVO0E
-b8lWLooQ5xF87o+Pczrg18YSDy7MFKhKIXJVzeVnLb0M3cv18EwcxXQuPzHP
-BehrRp5m0Bm+uTQMJqiny5cugnvTXJQ12hQ0HpuLQvhlk4upaMLg5hNahJnm
-oXqagOqSpuZif76lEATa+l9oyrqEa2/3p8sc4JsI8b36DZfAW6BvqcLD4/wJ
-ZYkpNrTYa+bnXVaA9BYnFzH7Z2dJ6hRPU9K4yh6hipcfVy31mHVH4fhLOA4b
-IwjT9DuckjYUkTiBHiUf7MkOlVzaw9iaUwIHaXeSjEaRjEBHl6Y/YwsXzTqP
-Vl+Sr2lpbt0rMSQFCjptdz8fO2PXJCs3EP8uCCm4pX3FJsGzhsXWFuD8U/Hh
-kkafBS7KHHZmTqQtZNH+ZHIbDZumhlI0+shmoub4HFk+DgJvBVdmx1daeIJt
-nZp0quaYNGWTFkt+lvAqTPLLTyWdmEOR2P+X2BtfCzlyS2oSBOWaBKjHjeFe
-Izo5JEa79+L4lVYoCq/Gg8DubR3FG3fNSmG/V9z8zAr9oYD/gM8WSz4GwU/u
-rW7O63JGXORXymJxUzZicZRvBm4csU+3uZKx+WBW6itmXf7gkWzN8xYAM3cF
-vVdWwWoexTQNXYE1g7vmqxsVhOLlD6oYmx645h/zbFs1oa9uy7y8fz/laaE8
-nGv9dJPFTBXLzQmhcspvEkNTIX5nwPAIA34S9c9xrbKyKbpmI3BHXuYpYP9o
-WqsbLw9fH14oLFqrbfmTdqKwjl3zw+fNVn1rzxRX5spRm7D+JZC2XpNOE4Aq
-NmnWdzxCcq1YWzAdifxUkJ4u7d5cCoO9dE7rIHsgStWzlkKJIcGZ7XA+jZ2f
-Og2rYnGyZRvUYbC6au+PXF3tBqHXu3DbUWRL6SwSCMyTAkHwRH63JxrsGRUE
-cpqmgQGeks1Io/dSz6NUPNCrkwkM9DmeMpOCmsbKIzJZ3UQlU/3SosVlrv1/
-PxoSgQoWSVrVPNV2KUb+5Py6zmwRToOC2SIvr28kwG+EaKFMdgx7Slwmw1W0
-bFecqNB0uHe8F+Cii2wqqR5i28kVJzbVg1dZ1OBrHc41MYdr9OSJOaSkLUvZ
-UeNn5gqxWKsgIfUMV8mzykYrZ/kU1yWTcsb2YDtUsUO8OkmTaUL80d5yrXYN
-JfRpfBf2xApo4/wLZS+dvugKwUqNOTWPwmAGiYQQ1KvfyDfOk5yNy+lAyR1A
-3bXXyMPloj95AFv2o1y1wc+zhpva3Ip6Q5A2iY18iTpf0MRHqiojlLB8Abra
-isCfh8m1NdLkS7KWp+gz1G844XFmMC7Kp2KYd3iwd08UAGyUQxszhDvlVij6
-DhjOJyIvP8XLt6Ca3DxkjC05oOR12I5xETun6sSjiIc8vwk5jg+lW9NkyIMW
-7FI6tjPdsQc0Yz8hN7C3sKu3bDq1N7GLrUryJXXH7dVNGLh4v4hDhbnxscGw
-UrG1a2HNYKIQ0ZgjWiZeUdW+67LGJRp4WjYbsHSvFmnYWBMkQRv1NFPrlNRX
-idK7kHt9SyeRNpU6w0RPrQq31d7YhsU/LqFEdsP3bljcko1w4ODqcQUvI+pJ
-ILZodgXywZWU3NAjN7QJp8Q1bkkpOipBVopRsFOO71jvYT2zEcke7G/2SsFg
-ehwHJYZ+SLDs+WWrB1NmYmQwDeoSpPourwL5I9J54ZwxWsS2AAXKQYUpF3r0
-qhVlZo9Q5ZgYpCVa/tG3sbhwQnHpIwl2KpWNqiwKmWXmsbRqVVW8C2ONSXQD
-WXKmp/w4QbEVLwmSq/G4qfcTPtu2tlUvfZhMHVUqZk8CsHlyJUijRgFjmL1e
-j8GM+4wlrPiE8LI41snx0a8u7yN/30eWtQVl0jJJ7cwlEjMlTUDK8soKpx67
-0JubMfLLhBumEGGS/EKJrED16z1tUfRIihrBeJkDwY8XBJ5LmaMQhC+ZZXSO
-+o5H8JEfK1KDIiJ3lXCepnJtr8fT2noeJbUXUZfmGqZXMQHGC4cTcnOES1Ro
-UgegWhOG9nxYLtfKYiKhqcIV0v2E2cNgwxuPdf7R+WFREPiyOHu+HlVlE8xx
-dbWE06uriDP2jmaOPFXZUUh5sgl4N+yzozqV4ugWuaBU7f2pjUHoclqgVB6Z
-96rjFjCdAx+nfJUVShqCbhJlLuE/17GVs28LlEmFADnzZdYpGrfx66I431xP
-iLLdbpcHq4e2EGSp5X37i9gzi2aqrbpR8kOql/MWlpqjVuX8zV4dOe24YkDL
-yUTYMk47qGperwuZp7FDKQWmDyM2dI0Y66P80ubMhkxD3tAF2pQ5ZdtgCVxU
-kcUFFrVmeb4DsAiCZ4pDVcR4BJUMUZYZtSnPHfZ0nZjIO2lFc4bGIB5q1ZBi
-KRMknjHg8La3/8r6Z8om9cp7K0ss2gRFM90GG13i3wVv/GBTFyBvv7Ts2QJp
-zd0Rkd82HOyxwJ0iqcCDNW7cGvatqEAqExLuqa/6KO73UT9MmKpexOZJmchC
-Z/e+S8gbsYRuLTAaopMls7SHSyhvwlkmE1myej2yrsBPattGrq0iN7JWDJMu
-lTiWyJygPnW5J+oJyBB3yIPnhlz6aRxNkW1SH4Q93lsUOe2phPaC46DO4Y/k
-KbBsKA/zLu0MIogCPcD1czxC8DKa8YwyKQiJuq4oNT9KiDbnC5WKszwd/x4l
-VAjWOHK+Xi6XgK1mRSxC10DgZNEDbmiNoWDEGbPY5NUh4o0CFRoi/H7m3ZtQ
-Up3UKU4kzdbjDO/ZlDbgO//SOJqCw3DIrpQIIv1Eoa1FkGqqQYDz2jDESYhQ
-A0mPeE9nu/OerZyWNVW4+rtGhr4/aTdb662t5ub65l4LzCdOmHbS4069uV5v
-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
-XFQVf+JMFBQg1KafbpDKhS1VltE1Hxh0trqL94etHLrgmZQeNcgO8COGMFZd
-bJt+ipq6jFSVHZMQa7/+5//879zEVXQu1Sy19ed8Tqhh5Me/7nNoegLRJ/xG
-T1I61fZmY3udko/GXhFHt6OuqvryrdxoNTaaW+ulrWw2Wu2t7fmdXP9TO1nc
-uuve5O63Zn+2aPNu46ndJq/a+9yTxgiRu8u/aCB4S/dV7+oFMDLZVx7FCg1y
-F1Me18MKtKvJzV2vrrhd8Wdl/vnf/lfta8HXdorurbzZkk3qdGHHY7luH5cV
-gM4t3S7h495WyYP/0IErbtPWF/xbtEl9FMRx+yR/Nb4k+X54j+S57MRxMo26
-shEm6l9rnj8sVbpsqQYSjxC1kMb9OBwvBNR6VzIuF9S1/1cJlasmLzDTMP+8
-hLVKPwsA5ipW2yyvRRdCeIX//dCBCtcjU3HnW/dDzN8QwXcXLLkW4k9fDPGn
-rob4jssh/LsM7GUQxGtxOc1SSGkpMM9W2i3SQi1NrR0+Vb7dHUn/SjRaXqGO
-abGeLrMILQomNcFkFNdTybICu8Qyul6u1w304Y6CckVuoDVW6SJCv1VzuP6z
-FhzOa5551+K5JdkKwboeVx84r/dLHXjGZ649XCsVJVtKqza6udnHKxNnL8G1
-mv5ELc1W5iFlqn5FXO5Wbl2sQJrrTc01Wx3TOmKDcBMwYi8nnGmmBnvJ3MP1
-41XZ8cfHOU3rq1joQj9Lmg5JZdOJUS62ClFwVoXp5/FUT1w/xTCoGFDZGnCb
-fldzUc7SSq5PaMrUL6iwerao3cbVhP6n7Xqcz9IAAUQ6m/6mUZe1vvZHJcLQ
-98e0c2X1zm+V+q2y8GFBo/pcozbmOdFGV4QGjQFPln/mlet6iMwaEm0Xi+pj
-VyqNRf3dFQ6MX/kqFgdnddECWRxh7yNK7mN7fHx9cPJm7/wNCoEwnrDj+vWM
-GPVdYmwMn6tYXArPo/b0pLNDrfvQ95NJ7vgmetojLLPpL1NJIVxUOe8+hNUq
-m7BlTVu/jhIJ1OQZvj85e3lOg5RsdvTuaJCG49uGec8ZgaQ/TPmI9LwwB6+e
-z4BPlRreEYMLjwesO1yJMkREoJ4JBCbWNYTErYB7GkRRH8YKgYmaGlVozSP6
-Sij+/wHTSvii1OwAAA==
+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
+NQ5ugdDGlVmqWzCLF9SBJNusqiiyMOlbwfDll8KnNdkyNM8f89ap7kL1+0qT
+Vaco1gRk0Qf/Xd4kyTwowVJzsUOXuINWCMe4Uout3W6bUTz+hJvOWhkOnSD5
+DCWkp/BsVem0bbFb8ia4grqnRbKcZByyWaugqQ0/ysW0vmitm7pW0qSXPtKp
+QyrMfWIe/LMYfIB/lM3ta729ykN+T57xQ61q/EGqRabFRzc4PS3zZWLLXr6w
+SgYPzU3nkQTdOZcn1gcLNsHFuZTQ+/nHk5fHWla5gd9R4LNR6afpC/idPK9M
+o1owcJaCuWnY9X1vF9U0j02/8iaKbbql/ICG1Z7s4juyb8TCrPzsoTjjyHj/
+32olw3p33Xu6Y/iH3a12ZdeoW/293eD1a1Ss+UeX6PDpP2eJDhXRnfu5hlZw
+XQwf+XrMkodspN4OilVi2hNs5ScfgVrA2o1urz/Y2t7Z3dsfjUn2uLz69dNs
+vvhrXpTL65vbu9+kXqTVH1GDDRmLOWP63jXv3lQRU0t7+DqRbBA84Dl9SIfp
+99u+rqqYIvEb8eV34JNVI9LgVh48dgLfH1RW8IE70MKyWmNSX11bPlKo1k96
+pX5+tP4+ZfJTcWl2tIjba5bZR8qJ8/eVYvZKq07gNQJgWDQbmq1uZ7fXR1kZ
+f0RNe3er0+3ugM7Q9n8MwkEHQQ6Sj6p0GJoNFn1oM2wGVvNGDKuNcOJMFBQg
+1GaSb5Oghy3VK2NoPjDobHLW4IutTbnmmRS3NIh0Ct3hMFZbsquEGR7U0KkC
+9Jx4Yfvz3//jv3MTV325VhUzT8plPucMOay3BAdr9Vyv/3LEUStcJjf+SldS
+nbPW3Q17aojwIVXHVXFT2mR4wRXMAwRF/Ny294ckzM4n4HTv2+/tXme7u7tV
+2+9up9ff3Vvd7q0/tN3V/b0cL65/7U6W63b4U1ravfSV7FefdGbwrr//hw7c
+F3XzT2VnAYxCNp9H8ZkkwjQVhcj2qS2yzV1vbridC2dl/v6//Tfta83Pdoru
+Ld/snk0aDKEsZubvCFUDQAzv3S657IOtkgf/U6eyuk27v+G/dZs0QRJbt0/y
+rfNb5vcjeCTPZSdQAXAoG2GSyaWmD4MSTZctGTy5xACdoUkaz9cCamsoQe8r
+VUb/cWo2X86k8rHATENxfCVlZZHWAMwVTrZhuGuIEL3mpNjQK0ZLoMgt9HOQ
+bJ5AvddDQYGdnZbZ2xnIXYSKrHKJDQ0qOd2ihBPXhuGbtP0D2LK7UouOncZa
+HLHk/rq3O9st07094n+f7uPfw+f4d68r3Wv1zUU2vZuTGE1w7d52dyHW07jd
+2+fPm4Rltz2pfuzWw9oi+cF8Z5g5HHQrrwTJsun58+V0au6FlUv6Hahyh1Wa
+qVWSfe0XW5W9VnnTHcojW9ZQFhgaLE21uirfJJr6WzJ/2zFcXzVNDtQelmIH
+ZqvQasV+NMJiVCpJA6O436heKxqYjkU7N+mvF6Vt/6AVaX2yc11uZZW2hKwu
+sVJANiwFS90EKnMuUduq5SO/l4xtcxm2arHTbziq33CMjPrpDV0MxP0nyyp+
+2q7Gjm3T8sUE9OS99LUO6GDxuAdbu7ZO1cHuHpeoOhgM5Jxqh0Nm+Vw9Hi2l
+MxhopaV1hwRFl77T+jqD2hmpFUz90B9ABesqLn395Lg36yfHFz5i/UxtIPFb
+uO/svPNxxVfrivQEhbB9mVlBPNvF4UqjFZTkcxfgpJ0wn453lSI2jGcNyXyK
+yMPp/1/Yta0mDATRd79iEQoJmICWKhV8aGmrfalQC32OuVRRm2Bsi4T22ztz
+9moSEcEbTvbibHZ2Zs4ctoUsZSU8VRoiDk3121eSw4qkJ85ZOnqg5/mWeiBd
+Un/mKeGSMG+xpAxJUsv6qXWtTtV0qWvtLE49UDldtfI4CfP2ct8MIckTIEUv
+2ouL2f/rMx6AmpBR3nKF+qYOUL8x73XekUuDw6gGcvrVuhqMmPZx1LeL6ISV
+TFjNmTQHx6dRQ8Qg2G+887Ty+aSn+CyVkll8FJWJNLM5/GJ5eEBHwrePTkdS
+Y4tnk54cw5Hx1sy+kVWQa1sQLZ+zW2BI17nPnYTMaK9SxGVdrFN8v2bLUuVc
+Qa3bdncejm1swCHygLewTI0ft1AnDH2iPazTYElHmA1g7DR5dFaPD3Sv5EjW
+PuB85Z6gu+1unYBXsaOCwLLGxCraZr7cpKuq4Uf7lVGfyK0vRNaNNzSHZFvN
+ww+Ng8opKXLOd6+pWz0hUMFT4NW3B3Vt5ILdTtTN1o4H51ub3M2yoIeSiwEW
+Dtly5SIJ6pVaPSf94bZKFl3itqn7CuedK7V3pcro2CIUNIQG3M9CCS1JDcIM
+ncWzpRSJOVt8S0a5jNJVY0nrkCaTLgCFXVXx3PjUFRsBGCBdRbEpOFU1fZzP
+7hYzrgwLPQGUY/pFJ6zvXGhcgeHzqUEGSJ6+ub4l6YS9uXlhSUPIEI5JyzS2
++HCUiQQtlCY/zMP5yTgNKz1NcwklQQ/f568PC2qkFp2h3+4y2nk2IW34yMdH
+pbdSRgl13qVT3xmV1zSqhEFCHEVn3z3nQ7O4ySFisESgclrNCHClLE0TdkXL
+OVFBJeWSsNmJNRX/B2lqTiReNQEA
 
 -->
 
