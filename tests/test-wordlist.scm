@@ -2,6 +2,8 @@
 ;;; Copyright (C) 2025 SayWhere Contributors
 
 (use-modules (srfi srfi-64)  ; testing framework
+             (rnrs bytevectors)
+             (saywhere sha256)
              (saywhere wordlist))
 
 ;;; Test suite for wordlist functionality
@@ -85,6 +87,55 @@
       (let ((wordlist (make-wordlist "1.0.0" "en" "Test" "2025-10-10"
                                    10000 words (create-word-index-map words))))
         (validate-wordlist wordlist)))))
+
+;;; SHA-256 primitive (FIPS 180-4 test vectors)
+(test-group "sha256"
+  (test-equal "empty message"
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    (sha256-hex (string->utf8 "")))
+
+  (test-equal "abc"
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    (sha256-hex (string->utf8 "abc")))
+
+  (test-equal "two-block message"
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    (sha256-hex (string->utf8
+                 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))))
+
+;;; Canonical-serialization digest (spec "Canonical Wordlist and Integrity")
+(test-group "wordlist-digest"
+  (test-equal "loaded wordlist matches the pinned canonical digest"
+    *canonical-en-sha256*
+    (wordlist-canonical-digest (get-default-wordlist)))
+
+  ;; One wrong word must be a fatal digest mismatch even though the list
+  ;; still has 2048 unique, well-formed words. (Explicit catch rather than
+  ;; test-error: this srfi-64's test-error never matches, see other groups.)
+  (test-assert "tampered wordlist is rejected"
+    (let ((words (vector-copy (wordlist-words (get-default-wordlist)))))
+      (vector-set! words 814 "grapes")
+      (catch #t
+        (lambda ()
+          (validate-wordlist
+           (make-wordlist "1.0.0" "en" "tampered" "2025-10-10" 2048 words
+                          (create-word-index-map words)))
+          #f)
+        (lambda args #t))))
+
+  ;; Reordering changes coordinates, so it must fail the same way.
+  (test-assert "reordered wordlist is rejected"
+    (let* ((words (vector-copy (wordlist-words (get-default-wordlist))))
+           (w0 (vector-ref words 0)))
+      (vector-set! words 0 (vector-ref words 1))
+      (vector-set! words 1 w0)
+      (catch #t
+        (lambda ()
+          (validate-wordlist
+           (make-wordlist "1.0.0" "en" "reordered" "2025-10-10" 2048 words
+                          (create-word-index-map words)))
+          #f)
+        (lambda args #t)))))
 
 ;;; Test file I/O (these will be implemented after creating the actual wordlist file)
 (test-group "file-io"

@@ -8,6 +8,8 @@
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-43) ; vector
+  #:use-module (rnrs bytevectors)
+  #:use-module (saywhere sha256)
   #:export (wordlist?
             make-wordlist
             wordlist-version
@@ -20,7 +22,17 @@
             validate-wordlist
             validate-word
             get-default-wordlist
-            create-word-index-map))
+            create-word-index-map
+            wordlist-canonical-digest
+            *canonical-en-sha256*))
+
+;;; Canonical wordlist digest (spec "Canonical Wordlist and Integrity"):
+;;; SHA-256 of each word in index order, UTF-8, every word terminated by a
+;;; single LF, no other octets. This is the digest of the official BIP-39
+;;; english.txt bytes. It is computed over the extracted words, never over
+;;; the container file: JSON whitespace or key order must not matter.
+(define *canonical-en-sha256*
+  "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda")
 
 ;;; Data structures
 (define-record-type <wordlist>
@@ -62,6 +74,13 @@
       (vector-ref (wordlist-words wordlist) index)
       (error "Word index out of range" index)))
 
+(define (wordlist-canonical-digest wordlist)
+  "SHA-256 hex digest of WORDLIST's canonical serialization."
+  (sha256-hex
+   (string->utf8
+    (string-append (string-join (vector->list (wordlist-words wordlist)) "\n")
+                   "\n"))))
+
 ;;; Wordlist validation
 (define (validate-wordlist wordlist)
   "Validate wordlist according to RFC requirements"
@@ -78,6 +97,14 @@
     (let ((unique-words (delete-duplicates (vector->list words))))
       (unless (= (length unique-words) (vector-length words))
         (error "Wordlist contains duplicate words")))
+
+    ;; Verify the canonical-serialization digest (spec MUST). This
+    ;; implementation supports exactly one wordlist identity (en/1.0.0);
+    ;; a mismatch is fatal.
+    (let ((actual (wordlist-canonical-digest wordlist)))
+      (unless (string=? actual *canonical-en-sha256*)
+        (error "Wordlist digest mismatch: canonical serialization hashes to"
+               actual)))
 
     #t))
 

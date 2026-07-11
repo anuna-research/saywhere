@@ -244,11 +244,37 @@ class Wordlist {
   getIndex(word) { return this.wordToIndex.get(word.toLowerCase().trim()) ?? null; }
 }
 
+// SHA-256 of the canonical wordlist serialization pinned by the spec
+// ("Canonical Wordlist and Integrity"): each word in index order, UTF-8,
+// every word terminated by a single LF. Computed over the extracted words,
+// never over the JSON container, so whitespace and key order can't matter.
+const CANONICAL_EN_SHA256 =
+  '2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda';
+
+// Spec MUST: verify before encoding or decoding; a mismatch is fatal. Being
+// unable to verify at all (no Web Crypto — only possible outside a secure
+// context) is treated the same way rather than silently skipping the check.
+async function verifyWordlistDigest(words) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Cannot verify wordlist digest: Web Crypto is unavailable '
+      + '(serve over https or localhost)');
+  }
+  const canonical = new TextEncoder().encode(words.join('\n') + '\n');
+  const digest = await crypto.subtle.digest('SHA-256', canonical);
+  const hex = [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex !== CANONICAL_EN_SHA256) {
+    throw new Error(`Wordlist digest mismatch: canonical serialization hashes `
+      + `to ${hex}, expected ${CANONICAL_EN_SHA256}`);
+  }
+}
+
 async function loadWordlist(url = '/data/bip39-english.json') {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Failed to fetch wordlist: ${response.status}`);
   const data = await response.json();
   if (!data.words || !Array.isArray(data.words)) throw new Error('Invalid wordlist format');
+  await verifyWordlistDigest(data.words);
   return new Wordlist(data);
 }
 
