@@ -328,13 +328,17 @@ class SayWhereDecoder {
   decode(phrase, altitude = null) {
     const words = phrase.toLowerCase().trim().split('.');
     let wordCount = words.length;
-    if (wordCount < 1 || wordCount > 7) throw new Error(`Invalid phrase length: ${wordCount} words (expected 1-7)`);
 
     const lastWord = words[words.length - 1];
     const hasChecksum = wordCount > 1 && isAnyChecksumWord(lastWord);
     let locationWords = words;
     let checksumWord = null;
     if (hasChecksum) { locationWords = words.slice(0, -1); checksumWord = lastWord; wordCount = locationWords.length; }
+
+    // The 1-6 limit applies to LOCATION words (checksum already removed): a
+    // 6-word phrase plus checksum (7 tokens) is accepted, 7 location words
+    // are rejected (spec conformance range).
+    if (wordCount < 1 || wordCount > 6) throw new Error(`Invalid phrase length: ${wordCount} location words (expected 1-6)`);
 
     const wordIndices = [];
     for (const word of locationWords) {
@@ -385,10 +389,10 @@ class SayWhereDecoder {
 
   validatePhrase(phrase) {
     const words = phrase.toLowerCase().trim().split('.');
-    if (words.length < 1 || words.length > 7) return { valid: false, errors: [{ word: null, error: 'length' }] };
     const lastWord = words[words.length - 1];
     const hasChecksum = words.length > 1 && isAnyChecksumWord(lastWord);
     const locationWords = hasChecksum ? words.slice(0, -1) : words;
+    if (locationWords.length < 1 || locationWords.length > 6) return { valid: false, errors: [{ word: null, error: 'length' }] };
     const errors = [];
     for (const word of locationWords) {
       const v = this.validateWord(word);
