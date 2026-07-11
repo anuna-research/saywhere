@@ -23,6 +23,16 @@ author:
     country: Australia
 
 normative:
+  BIP39:
+    title: "BIP 0039: Mnemonic code for generating deterministic keys"
+    author:
+      - name: Marek Palatinus
+      - name: Pavol Rusnak
+      - name: Aaron Voisine
+      - name: Sean Bowe
+    date: 2013-09
+    target: https://github.com/bitcoin/bips/blob/c021a5f51ae9d3e71a41eac3dda6dc060fead35d/bip-0039.mediawiki
+
   RFC8141:
     title: "Uniform Resource Names (URNs)"
     author:
@@ -34,16 +44,6 @@ normative:
     target: https://www.rfc-editor.org/info/rfc8141
 
 informative:
-  BIP39:
-    title: "BIP 0039: Mnemonic code for generating deterministic keys"
-    author:
-      - name: Marek Palatinus
-      - name: Pavol Rusnak
-      - name: Aaron Voisine
-      - name: Sean Bowe
-    date: 2013-09
-    target: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
-
   GEOHASH:
     title: "Geohash"
     author:
@@ -128,7 +128,7 @@ informative:
 
 --- abstract
 
-This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding them back to coordinates. The system provides deterministic, reversible encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum) and supports three-dimensional positioning for multi-level structures. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to centimeter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist for multilingual support and geohash spatial indexing for efficient location encoding.
+This document specifies SayWhere, an open-source system for encoding geographic coordinates (latitude, longitude, and optional altitude) into human-memorable word phrases and decoding those phrases to geohash cell centers and bounds. The system provides deterministic cell encoding with two-layer error detection (per-word parity and optional terminal word-phrase checksum). Optional altitude is carried as a URN suffix for three-dimensional positioning, but it is not encoded in the word phrase. SayWhere introduces hierarchical variable-length phrases with true prefix relationships, enabling precision scaling from regional (1 word) to centimeter-level accuracy (6 words). The system uses the Bitcoin Improvement Proposal 39 (BIP-39) mnemonic wordlist and geohash spatial indexing for efficient location encoding.
 
 --- middle
 
@@ -139,15 +139,15 @@ Geographic coordinates (latitude, longitude) are precise but difficult to commun
 
 This challenge becomes critical in natural disasters and emergency response scenarios, where communication infrastructure may be compromised and rapid verbal location sharing essential for coordinating rescue operations. Word-based location phrases can be communicated over radio, written on paper, or relayed through human chains without requiring functional GPS devices or internet connectivity.
 
-Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency, and require a centralized service to resolve word phrases, creating a single point of failure that is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, multi-lingual support, and error detection.
+Traditional postal addresses do not always provide the level of precision desired, assume a built environment, and often require some tacit knowledge of that built environment. Existing proprietary systems use closed algorithms, lack transparency, and require a centralized service to resolve word phrases, creating a single point of failure that is unacceptable in critical environments. Plus Codes use alphanumeric strings that are harder to communicate verbally. Traditional geohash uses Base32 strings that are not human-memorable. SayWhere provides an open, transparent alternative with hierarchical structure, optional altitude, a defined extension path for additional languages, and error detection.
 
 The design goals for SayWhere are:
 
-1. **Deterministic**: Same coordinates always produce identical word phrases
-2. **Reversible**: Word phrases can be decoded back to original coordinates
+1. **Deterministic**: Same coordinates always produce identical word phrases at the same precision
+2. **Resolvable**: Word phrases decode to deterministic geohash cell centers and bounds; the original input coordinate is contained within those bounds but is not recovered exactly
 3. **Human-Friendly**: Words are common, easy to spell, and phonetically distinct
 4. **Error Detection**: Two-layer validation with per-word parity and optional terminal checksum to validate a word phrase.
-5. **3D Support**: Optional altitude component for vertical positioning
+5. **3D Support**: Optional URN altitude component for vertical positioning
 6. **Open Standard**: Public domain algorithm based on established prior art with no proprietary restrictions
 7. **Hierarchical**: Variable-length phrases (1-6 words) with true prefix relationships
 
@@ -156,7 +156,7 @@ Compared to existing systems:
 - **Proprietary word-based systems**: Closed algorithms, fixed-length (typically 3 words), no error detection, no altitude support
 - **Plus Codes**: Alphanumeric (not word-based), harder to communicate verbally
 - **Geohash**: Base32 strings, not human-memorable
-- **SayWhere**: Open source, hierarchical word phrases, 3D support, two-layer error detection (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums
+- **SayWhere**: Open source, hierarchical word phrases, optional URN altitude suffix, two-layer error detection for location words (LSB parity + optional terminal checksum), true prefix relationships, hand-verifiable checksums
 
 
 SayWhere is built upon established open technologies as prior art:
@@ -206,8 +206,8 @@ Hierarchical Phrase:
 Validated Phrase:
 : Includes terminal checksum word for phrase-level error detection
 
-3D Phrase:
-: Includes altitude component for vertical positioning
+3D URN:
+: Includes an altitude suffix for vertical positioning; the altitude suffix is outside the word phrase
 
 # System Architecture
 
@@ -215,30 +215,30 @@ Validated Phrase:
 
 The encoding process transforms geographic coordinates into word phrases through the following pipeline:
 
-1. Input validation: Verify latitude [-90, 90], longitude [-180, 180], altitude [-30000, 30000]
+1. Input validation: Verify latitude `[-90, 90]` and longitude `[-180, 180]`; if a URN altitude suffix is present, verify altitude `[-30000, 30000]`
 2. Geohash generation: Convert coordinates to base32 geohash string
 3. Chunk processing: Split geohash into 2-character chunks (10 bits each)
 4. Parity calculation: Add 1-bit LSB parity to each chunk
-5. Word mapping: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
+5. Word mapping: Map 11-bit values (10 data + 1 parity) to the canonical English BIP-39 wordlist
 6. Phrase assembly: Join location words with dots for hierarchical structure
 7. Optional: Compute and append a CRC-8 terminal checksum word from the 32-word CRC-8 vocabulary
 
 ## Decoding Pipeline
 
-The decoding process reverses the encoding to recover coordinates:
+The decoding process reconstructs the geohash cell and returns its center point and bounds:
 
 1. Phrase parsing: Split on dots, validate word format
 2. Checksum detection: Identify and separate terminal checksum word (if present)
 3. Word lookup: Find each location word in BIP-39 wordlist to get 11-bit index
 4. LSB parity validation: Verify 1-bit parity for each location word
-5. Terminal checksum validation: If present, validate phrase-level checksum
+5. Terminal checksum validation: If present, validate the location-word checksum
 6. Chunk extraction: Extract 10-bit chunk value from each location word
 7. Geohash reconstruction: Concatenate chunks to form geohash string
 8. Coordinate decoding: Decode geohash to latitude/longitude with bounds
 
 ## Determinism Requirements
 
-Because SayWhere phrases must round-trip and interoperate bit-for-bit across
+Because SayWhere phrases must map deterministically and interoperate bit-for-bit across
 independent implementations, the geohash step MUST be fully deterministic. The
 following rules are normative:
 
@@ -249,8 +249,8 @@ following rules are normative:
    against the current interval midpoint. A coordinate lying exactly on a
    midpoint takes the **lower** half (bit value 0). This rule fixes the encoding
    of boundary inputs such as (0, 0), the poles, and the antimeridian.
-3. **Interval seeding:** Latitude intervals start at [-90, 90] and longitude
-   intervals at [-180, 180].
+3. **Interval seeding:** Latitude intervals start at `[-90, 90]` and longitude
+   intervals at `[-180, 180]`.
 4. **No rounding before quantization:** Implementations MUST operate on the input
    coordinates directly; they MUST NOT pre-round latitude or longitude before
    geohashing.
@@ -277,9 +277,10 @@ grape.column.hip.thought.pull.wave     # Sub-meter (~2.7cm)
 
 **Error Detection:** Two independent layers:
 1. Each location word contains a built-in LSB parity bit for single-word error detection
-2. Optional terminal checksum word validates the entire phrase (with ~3% false-negative rate)
+2. Optional terminal checksum word validates the location words (with ~3% false-negative rate)
 
 **With Terminal Checksum:**
+
 ~~~~
 grape.column.hip.hermit         # Validated 3-word phrase
 ~~~~
@@ -312,15 +313,16 @@ a future revision.
 
 **Extensibility (non-normative):** The hierarchical encoding pattern generalizes beyond 6 words as measurement devices and positioning technologies improve: each additional word adds approximately 2 geohash characters of precision while preserving the prefix relationship with shorter phrases. A future revision may raise the conformance ceiling above 6 words; until then, the 1-6 word range defined above is authoritative.
 
-# Wordlist Specification
+# Wordlist Specification {#wordlist-specification}
 
 ## BIP-39 Wordlist (REQUIRED)
 
-SayWhere uses the BIP-39 mnemonic wordlist {{BIP39}} as its standard wordlist. This provides significant advantages:
+SayWhere version 1.0.0 uses the English BIP-39 mnemonic wordlist {{BIP39}} as
+its canonical location-word list. This provides significant advantages:
 
 - **Size:** Exactly 2,048 words (11 bits) - perfect for encoding 2 geohash characters (10 bits) + 1 parity bit
 - **Battle-tested:** Used by millions in cryptocurrency wallets since 2013
-- **Multilingual:** Official wordlists in 10 languages
+- **Extensible:** BIP-39 publishes official wordlists in 10 languages that future SayWhere revisions can pin by digest
 - **Widely distributed:** BIP-39 wordlists are embedded in countless applications and hardware devices worldwide, ensuring availability and consistency
 - **Open source:** No licensing restrictions
 - **Existing ecosystem:** Libraries available in all major languages
@@ -328,24 +330,52 @@ SayWhere uses the BIP-39 mnemonic wordlist {{BIP39}} as its standard wordlist. T
 ## Canonical Wordlist and Integrity
 
 To guarantee interoperability, implementations MUST use a pinned wordlist
-version rather than a moving repository reference. The canonical English
-wordlist for SayWhere version 1.0.0 is the official BIP-39 `english.txt`,
-which has the SHA-256 digest:
+identity rather than a moving repository reference. A wordlist digest is
+computed over a single **canonical serialization**, independent of the
+container format the wordlist happens to be stored in:
+
+> The canonical serialization of a wordlist is the UTF-8 encoding of each
+> word in index order (index 0 first), with every word — including the
+> last — terminated by a single line feed octet (0x0A). It contains no
+> other octets: no carriage returns, no byte-order mark, no leading or
+> trailing whitespace on any line.
+
+The canonical English wordlist for SayWhere version 1.0.0 is the official
+BIP-39 `english.txt`, whose published file bytes are exactly this canonical
+serialization. Its SHA-256 digest is:
 
 ~~~~
 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
 ~~~~
 
-Implementations MUST verify the SHA-256 digest of the loaded wordlist against
-the value published for the wordlist version in use before encoding or decoding.
-A mismatch MUST be treated as a fatal error. Conformance depends on these exact
-wordlist bytes (identified by digest) and on the geohash algorithm specified in
-{{geohash-appendix}}, not on any external URL; the {{BIP39}} and {{GEOHASH}}
-citations are therefore informative retrieval pointers, and this document is
-self-contained for implementation. Distributions of the JSON wordlist
-file SHOULD carry their own published digest; the reference distribution of
-`bip39-english.json` (SayWhere 1.0.0) has SHA-256
-`fc26476d7c5320c19392f830476f3552d603ec396699312ef85aa0939d49a1f6`.
+Before encoding or decoding, implementations MUST extract the ordered word
+array from whatever container they load (JSON file, plain-text file, or
+embedded array), reconstruct the canonical serialization, and verify its
+SHA-256 digest against the value published for the wordlist identity in use.
+A mismatch MUST be treated as a fatal error. Hashing the container file
+directly is NOT a substitute: container formats such as JSON can vary in
+whitespace, key order, and metadata without changing the words.
+
+Conformance depends on the canonical wordlist bytes (identified by digest)
+and on the geohash algorithm specified in {{geohash-appendix}}, not on any
+moving external URL. The {{GEOHASH}} citation is therefore an informative
+retrieval pointer, while {{BIP39}} is normative for the canonical English
+wordlist bytes; the reference in this document pins a specific repository
+commit so the retrieval location is immutable. The canonical `english.txt`
+at that same pinned commit is:
+
+~~~~
+https://github.com/bitcoin/bips/blob/
+  c021a5f51ae9d3e71a41eac3dda6dc060fead35d/bip-0039/english.txt
+~~~~
+
+(URL wrapped for formatting; it is a single line.) Its bytes hash to the
+digest above. Distributions MAY additionally
+publish a digest of a specific container file as a download-integrity aid
+(the reference distribution of `bip39-english.json` for SayWhere 1.0.0 has
+SHA-256 `fc26476d7c5320c19392f830476f3552d603ec396699312ef85aa0939d49a1f6`),
+but such container digests are informative and MUST NOT be used as the
+conformance check.
 
 ## Requirements
 
@@ -359,20 +389,23 @@ A compliant wordlist MUST satisfy these criteria:
 The canonical English wordlist additionally satisfies these BIP-39 properties,
 which implementations MAY rely on when the language is `en`:
 
-1. **Character Set:** Lowercase ASCII letters [a-z] only
+1. **Character Set:** Lowercase ASCII letters `a` through `z` only
 2. **Length:** Each word 3-8 characters
 3. **Phonetic Distinctness:** First 4 letters uniquely identify each word
 
-The other official BIP-39 wordlists are used exactly as published and do NOT
-all share these properties: the Spanish and French lists contain words of up
-to 9 and 10 letters respectively, several hundred of which carry diacritics;
-the Japanese, Korean, and Chinese lists are not Latin-script at all (each
-Chinese word is a single ideograph). See {{urn-format}} for how words outside
-the ASCII range are represented in a URN.
+Future revisions MAY define additional language wordlists. Those wordlists MUST
+be pinned by SHA-256 digest, MUST specify their Unicode normalization form, and
+MUST be checked for terminal-checksum disjointness before they are conformant.
+The other official BIP-39 wordlists do NOT all share the English properties: the
+Spanish and French lists contain words of up to 9 and 10 letters respectively,
+several hundred of which carry diacritics; the Japanese, Korean, and Chinese
+lists are not Latin-script at all (each Chinese word is a single ideograph). See
+{{urn-format}} for how words outside the ASCII range are represented in a URN
+when such wordlists are defined by a future revision.
 
 ## File Format
 
-Wordlists MUST be stored in JSON format:
+The reference distribution stores wordlists in a JSON container:
 
 ~~~~json
 {
@@ -381,7 +414,7 @@ Wordlists MUST be stored in JSON format:
   "description": "BIP-39 English wordlist for SayWhere",
   "created": "2025-10-10",
   "word_count": 2048,
-  "source": "https://github.com/bitcoin/bips/tree/master/bip-0039",
+  "source": "bitcoin/bips @ c021a5f5, bip-0039/english.txt",
   "license": "MIT",
   "words": [
     "abandon",
@@ -393,9 +426,18 @@ Wordlists MUST be stored in JSON format:
 }
 ~~~~
 
-## Available Wordlists
+The container format and its metadata members (`description`, `created`,
+`source`, `license`) are informative provenance for human readers.
+Implementations MAY use any storage format; conformance is determined solely
+by the digest of the canonical serialization extracted from the container
+(see "Canonical Wordlist and Integrity"), never by container bytes or
+metadata.
 
-BIP-39 provides wordlists in the following languages:
+## Other BIP-39 Wordlists (Non-Normative)
+
+BIP-39 provides wordlists in the following languages. They are listed here to
+explain the extension path, but only English is normative in SayWhere version
+1.0.0:
 
 - English
 - Spanish
@@ -408,15 +450,29 @@ BIP-39 provides wordlists in the following languages:
 - Czech
 - Portuguese
 
-## Versioning
+## Wordlist Identity and Versioning
 
-Wordlist versions MUST follow semantic versioning (MAJOR.MINOR.PATCH):
+Because location words are indexed directly, a SayWhere wordlist is immutable
+once published. Any insertion, removal, reordering, or spelling change changes
+the coordinates represented by existing phrases. Implementations MUST identify a
+wordlist by its language tag, version string, and SHA-256 digest, and MUST reject
+a wordlist whose digest does not match the version in use.
 
-- **MAJOR:** Incompatible changes (words removed/reordered)
-- **MINOR:** Backward-compatible additions
-- **PATCH:** Bug fixes (typo corrections)
+The version string is an identifier for an immutable artifact; it does not imply
+semantic-version compatibility. A future revision that defines another wordlist
+MUST allocate a new version identifier and publish the corresponding digest.
 
-**Critical:** Encoding and decoding MUST use the same wordlist version.
+Because a SayWhere URN carries only the language tag ({{urn-format}}), each
+language tag used in URNs is **permanently bound to exactly one wordlist
+digest**. This document binds `en` to the digest given in "Canonical Wordlist
+and Integrity", irrevocably. A future
+revision that needs a different wordlist for the same natural language MUST
+allocate a distinguishable new tag (for example a BCP 47 variant subtag); it
+MUST NOT rebind an already-assigned tag. Under this rule the language tag alone
+suffices to identify the wordlist, and existing URNs can never become ambiguous.
+
+**Critical:** Encoding and decoding MUST use the same wordlist identity
+(language tag, version, and digest).
 
 # Encoding Algorithm
 
@@ -428,7 +484,7 @@ Wordlist versions MUST follow semantic versioning (MAJOR.MINOR.PATCH):
 latitude:     float  # -90.0 to 90.0 (degrees)
 longitude:    float  # -180.0 to 180.0 (degrees)
 max_precision: int   # 1-6 words (default: 3)
-wordlist:     array  # Array of 2,048 words (BIP-39)
+wordlist:     array  # Canonical English BIP-39 array of 2,048 words
 
 # Note: altitude is NOT encoded into the word phrase. It is carried as
 # a separate OPTIONAL field of the URN form (Section "URN Format"),
@@ -473,7 +529,8 @@ FUNCTION geohash_to_word_indices_hierarchical(geohash, word_count):
     KEY PROPERTIES:
     1. Each word encodes 2 geohash characters (10 bits)
     2. BIP-39 wordlist (2048 = 11 bits) gives 1 spare bit for parity
-    3. Fully reversible: words → geohash is deterministic O(1) operation
+    3. Lossless at the geohash level:
+       words → geohash is deterministic O(1)
     4. Prefix-preserving: shorter phrases are prefixes of longer ones
     """
     base32_alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
@@ -585,7 +642,7 @@ Output:
 
 ~~~~
 phrase:   string  # "word1.word2.word3..." (variable length)
-wordlist: array   # BIP-39 wordlist (2,048 words)
+wordlist: array   # Canonical English BIP-39 wordlist (2,048 words)
 ~~~~
 
 ### Algorithm Steps
@@ -616,7 +673,7 @@ IF word_count < 1 OR word_count > 6:
     RAISE ERROR "Bad phrase length: must be 1-6 location words"
 
 # Fast-path format check. The bounds shown are those of the English
-# wordlist; other languages use the bounds of the wordlist in use.
+# wordlist; future wordlists use the bounds of the wordlist in use.
 # The authoritative check is wordlist membership (Step 2).
 FOR each word IN words:
     IF NOT is_lowercase_alphabetic(word):
@@ -813,7 +870,7 @@ END FUNCTION
 ### Properties
 
 - **Error Detection:** Detects any odd number of bit flips in the 11-bit word index
-- **Probability:** 50% chance of detecting an even number of bit flips
+- **Even Bit Flips:** Does not detect exact even-bit-flip corruptions in the 11-bit word index
 - **No False Positives:** Valid words always pass parity check
 - **Zero Overhead:** No additional words required
 - **Prefix Preserving:** Shorter phrases remain valid prefixes
@@ -832,10 +889,10 @@ transposition errors are the job of the optional terminal checksum
 
 ### Purpose
 
-An optional terminal checksum word MAY be appended to any phrase to provide phrase-level error detection for transmission errors. The terminal checksum:
+An optional terminal checksum word MAY be appended to any phrase to provide phrase-level error detection for transmission errors in the location words. The terminal checksum:
 
 1. Uses vocabularies disjoint from the location wordlist (auto-detectable)
-2. Validates the entire phrase (word substitution, omission, transposition)
+2. Validates the location words (word substitution, omission, transposition)
 3. Provides near-uniform distribution for optimal error detection
 4. Complements per-word LSB parity for two-layer error detection
 5. Identifies, by the word itself, which of the two checksum methods produced it
@@ -881,9 +938,9 @@ Every one of these 63 words satisfies the selection criteria below, which are
 mechanically checked; see "Vocabulary Selection".
 
 **Language independence:** Both checksum vocabularies are the **same 63 English
-words above regardless of the location-word language**. This keeps the checksum
-auto-detection rule simple and uniform across languages. A localized checksum
-vocabulary is NOT defined by this document.
+words above for every wordlist defined by this document or a future revision**.
+This keeps the checksum auto-detection rule simple and uniform across languages.
+A localized checksum vocabulary is NOT defined by this document.
 
 ### Vocabulary Selection
 
@@ -926,15 +983,16 @@ rejects Romance cognates (`cobalt`, `magenta`, `crimson`, `emerald`) that are
 neither a written nor a spoken hazard, exhausting the usable vocabulary for no
 benefit. The written and spoken rules above target the two real hazards directly.
 
-The 63 words in this document have been verified against all ten official BIP-39
-wordlists (English, Spanish, French, Italian, Czech, Portuguese, Japanese,
-Korean, Chinese Simplified, and Chinese Traditional): exact and prefix
-disjointness against all ten, and the phoneme rule against English, for which a
-pronouncing dictionary is available. An implementation that adds support for any
-other location wordlist MUST re-verify the written rule against it, SHOULD
-re-verify the spoken rule where a pronouncing dictionary exists, and MUST NOT use
-terminal checksums with a wordlist that violates the written rule until the
-checksum vocabularies are amended to restore disjointness.
+The 63 words in this document have been verified against the canonical English
+wordlist and, to support future extension, against the other nine official
+BIP-39 wordlists (Spanish, French, Italian, Czech, Portuguese, Japanese, Korean,
+Chinese Simplified, and Chinese Traditional): exact and prefix disjointness
+against all ten, and the phoneme rule against English, for which a pronouncing
+dictionary is available. An implementation that adds support for any other
+location wordlist MUST re-verify the written rule against it, SHOULD re-verify
+the spoken rule where a pronouncing dictionary exists, and MUST NOT use terminal
+checksums with a wordlist that violates the written rule until the checksum
+vocabularies are amended to restore disjointness.
 
 The reference implementation ships `scripts/checksum_vocab.py`, which downloads
 the wordlists and the CMU Pronouncing Dictionary and checks each rule; its
@@ -1003,6 +1061,7 @@ an error-detection mechanism, not an integrity or authentication mechanism (see
 {{security-considerations}}).
 
 **Properties:**
+
 - **Distribution:** Near-uniform across the 32 words (sampled chi-square statistics over 32 bins fall well below the ~44.3 rejection threshold at 31 degrees of freedom; the exact value varies by sample)
 - **Residual error rate:** ~1 in 32 (~3.1%) undetected for random corruption, measured consistently across substitution, transposition and omission
 - **Computation:** Fast with a 256-entry lookup table (~1 operation per byte)
@@ -1013,6 +1072,7 @@ an error-detection mechanism, not an integrity or authentication mechanism (see
 ### Examples
 
 **Example 1: New York City**
+
 ~~~~
 Location: "grape.column.hip"
 
@@ -1028,6 +1088,7 @@ Result: "grape.column.hip.hermit"
 ~~~~
 
 **Example 2: London**
+
 ~~~~
 Location: "kit.puzzle"
 
@@ -1059,6 +1120,13 @@ FUNCTION encode_with_checksum(latitude, longitude, num_words):
     RETURN location_words + [checksum_word]
 END FUNCTION
 ~~~~
+
+The terminal checksum is computed over location words only. It does not include
+the language tag, `urn:saywhere` prefix, separators, or any altitude suffix. A
+URN altitude value can therefore be changed without invalidating the terminal
+checksum. Applications that need integrity protection for altitude, language, or
+other URN components MUST provide an external integrity mechanism such as an
+authenticated message, signature, or MAC (see {{security-considerations}}).
 
 ### Decoding with Checksum Detection
 
@@ -1127,6 +1195,7 @@ Terminal checksum and per-word LSB parity work together:
 | Terminal Checksum | Whole phrase | Wrong word, order, omissions | After all words decoded |
 
 **Example: Error caught by terminal checksum**
+
 ~~~~
 Sent: "grape.column.hip.hermit"
 Received: "grape.color.hip.hermit" (column → color)
@@ -1258,6 +1327,7 @@ a corrupted phrase; it does not eliminate it. See {{security-considerations}}.
 ### Use Cases
 
 **Emergency Response**
+
 ~~~~
 Hiker (over radio): "My location is grape column hip hermit"
 Dispatcher: *validates checksum*
@@ -1266,6 +1336,7 @@ Dispatcher: "Coordinates confirmed, dispatching rescue team"
 ~~~~
 
 **Error Detection**
+
 ~~~~
 Sent: "grape.column.hip.hermit"
 Received: "grape.hip.hermit" (word dropped)
@@ -1283,7 +1354,8 @@ Response: "Please repeat location, checksum error detected"
 ## Representation
 
 The OPTIONAL altitude component records vertical position carried in the URN
-form (it is NOT encoded into the word phrase). It is expressed in **metres above
+form (it is NOT encoded into the word phrase and is NOT covered by the terminal
+checksum). It is expressed in **metres above
 the WGS-84 ellipsoid**, following the convention of the `geo` URI scheme
 {{RFC5870}} and GeoJSON {{RFC7946}}, both of which fix altitude to metres on the
 WGS-84 datum. Using a single, universally understood unit keeps a SayWhere URN
@@ -1315,14 +1387,30 @@ their boundary; the value on the wire is always ellipsoidal height.
 
 ## Range
 
-The altitude value MUST lie within [-30000, +30000] metres (matching the input
+The altitude value MUST lie within `[-30000, +30000]` metres (matching the input
 validation in the reference implementation). Values outside this range MUST be
 rejected.
 
-## Canonical Form
+## Canonical Form {#altitude-canonical}
 
-A metre value is written without a leading "+" and without a trailing ".0"; an
-all-zero altitude SHOULD be omitted rather than written as `:0`.
+The parsing grammar in {{urn-format}} accepts several spellings of the same
+numeric value (`60`, `060`, `60.0`, `60.00`). Exactly one of them is
+canonical. A canonical altitude value:
+
+1. has no leading `+`;
+2. has no leading zeros in the integer part (the integer part is either `0`
+   or begins with a nonzero digit);
+3. has a fractional part only if it is nonzero, with no trailing zeros
+   (`60.5`, not `60.50` or `60.0`);
+4. is never negative zero (`-0` and `-0.0` MUST NOT be produced); and
+5. for the value zero, SHOULD be omitted entirely rather than written as
+   `:0`; if written, the canonical spelling is `0`.
+
+Producers MUST emit the canonical form. Consumers MUST accept any altitude
+matching the grammar, MUST interpret it numerically, and MUST reduce it to
+canonical form before any lexical comparison of URNs
+(see "Rules for Lexical Equivalence" in the IANA registration): non-canonical
+spellings denote the same location but are not lexically equivalent strings.
 
 ## Application Quantization (non-normative)
 
@@ -1343,7 +1431,7 @@ identifier:
 
 ## Specification
 
-SayWhere defines a canonical URN format ({{!RFC8141}} compliant):
+SayWhere defines a canonical URN format ({{RFC8141}} compliant):
 
 ~~~~
 urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
@@ -1352,11 +1440,13 @@ urn:saywhere:{lang}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 ## Components
 
 - `urn:saywhere` - Namespace identifier (fixed)
-- `{lang}` - Language tag (BCP 47): a 2-letter ISO 639-1 code, optionally
-  with a script subtag for languages that need it, e.g. `en`, `es`, `fr`, `it`,
-  `ja`, `ko`, `cs`, `pt`, `zh-hans`, `zh-hant`. A bare ISO 639-1 code cannot
-  distinguish Simplified from Traditional Chinese, so the script subtag is
-  REQUIRED for those.
+- `{lang}` - Language tag (BCP 47). For SayWhere version 1.0.0, the only
+  conformant value is `en`, identifying the pinned English wordlist in
+  {{wordlist-specification}}. Each tag is permanently bound to exactly one
+  wordlist digest (see "Wordlist Identity and Versioning"), so the tag alone
+  identifies the wordlist. Future revisions MAY define additional language
+  tags, including script subtags where needed (for example, to distinguish
+  Simplified from Traditional Chinese).
 - `{word1}.{word2}.…` - One to six BIP-39 location words
 - `{checksum}` - OPTIONAL terminal checksum word, from the 63-word checksum
   vocabulary (32 CRC-8 words or 31 additive words; see {{checksum-computation}})
@@ -1369,17 +1459,33 @@ vocabulary, which is disjoint from every supported location wordlist. This is
 what lets a parser decide whether the final word of a phrase is a location
 word or the terminal checksum.
 
+The terminal checksum covers only `{word1}.{word2}.…{wordN}`. It does not cover
+`{lang}` or `{altitude}`.
+
 ## Non-ASCII Location Words
 
-URN syntax ({{RFC8141}}) permits only a subset of ASCII. Location words drawn
-from wordlists that contain characters outside `a-z` (accented Latin words in
-the Spanish and French lists; all words in the Japanese, Korean, and Chinese
-lists) MUST be normalized to Unicode Normalization Form C (NFC) and then
-percent-encoded as UTF-8 octets, as required by {{RFC8141}}. Words consisting
-entirely of `a-z` are written literally. The NFC step matches the lexical
-equivalence rule in the IANA registration; note that BIP-39 publishes its
-wordlists in decomposed form (NFKD), so implementations MUST normalize before
-comparing or encoding.
+URN syntax ({{RFC8141}}) permits only a subset of ASCII. The English wordlist
+defined by this version is written literally because all location words consist
+only of `a-z`; a conformant SayWhere 1.0.0 URN therefore contains no
+percent-encoded triplets. For future revisions that define wordlists containing
+characters outside `a-z` (accented Latin words or non-Latin scripts), the
+following procedures apply, so that lexical comparison never has to decode
+percent-encoding:
+
+**Generation.** Normalize the word to Unicode Normalization Form C (NFC),
+encode it as UTF-8, and percent-encode every octet outside `a-z` using
+uppercase hexadecimal digits. BIP-39 publishes some wordlists in decomposed
+form (NFKD); the NFC step is applied to the published word before encoding.
+
+**Consumption.** Percent-decode the word, interpret the octets as UTF-8,
+normalize to NFC, and look the result up in the wordlist (comparing against
+the NFC form of each published word). A word that is not valid UTF-8 after
+decoding, or not found in the wordlist after normalization, is invalid.
+
+Because every generator normalizes to NFC before encoding, a given word has
+exactly one conformant percent-encoded spelling, and URN equivalence can be
+determined on the encoded strings alone (see "Rules for Lexical Equivalence"
+in the IANA registration, following Section 3.1 of {{RFC8141}}).
 
 ## Examples
 
@@ -1399,22 +1505,16 @@ urn:saywhere:en:grape.column.hip.hermit:60.5
 # Underground: 15 metres below the ellipsoid
 urn:saywhere:en:grape.column.hip.hermit:-15
 
-# Spanish location words (no checksum): same cell as "kit.puzzle"
-urn:saywhere:es:lanza.pelea
-
-# French location words (no checksum) with altitude 15 m:
-# same cell as "grape.column.hip"
-urn:saywhere:fr:feutre.chaleur.franchir:15
-
-# Spanish word with a diacritic, NFC + percent-encoded (célebre):
-# same cell as "grape.column.hip"
-urn:saywhere:es:gozar.c%C3%A9lebre.hielo
+# Future non-English wordlists can use NFC + percent-encoded UTF-8
+# once their wordlist identity is defined by a revision
+# of this document.
 ~~~~
 
-The checksum vocabularies are language-independent (the same 63 English words). A non-English phrase that carries a terminal
-checksum therefore appends one of those same English words; it is NOT translated. Localized checksum
-examples are omitted here because they require the corresponding BIP-39 language
-wordlist to compute and to verify disjointness (see "Optional Terminal
+The checksum vocabularies are language-independent (the same 63 English words).
+A future non-English phrase that carries a terminal checksum therefore appends
+one of those same English words; it is NOT translated. Localized checksum
+examples are omitted here because they require the corresponding wordlist
+identity to be pinned and verified for disjointness (see "Optional Terminal
 Checksum").
 
 ## Parsing Grammar (ABNF)
@@ -1422,7 +1522,7 @@ Checksum").
 ~~~~abnf
 saywhere-urn = "urn:saywhere:" language ":" phrase [":" altitude]
 
-; language: ISO 639-1, optional script subtag, e.g. en, es, zh-hans
+; language: extensible BCP 47 subset. This version defines only "en".
 language     = 2lower [ "-" 4lower ]
 
 ; phrase: 1 to 6 location words, optional trailing checksum word
@@ -1452,9 +1552,11 @@ therefore treats a trailing word as the terminal checksum if and only if it
 belongs to that vocabulary. For the English wordlist every location word also
 matches the narrower production `3*8lower`. The
 `altitude` value is signed metres above the WGS-84 ellipsoid (see
-{{altitude-support}}) and MUST be within [-30000, 30000]; values outside that
-range MUST be rejected. URN comparison is case-insensitive per the IANA
-registration; the canonical form is lowercase.
+{{altitude-support}}) and MUST be within `[-30000, 30000]`; values outside that
+range MUST be rejected. URN comparison follows the lexical equivalence rules of
+the IANA registration: unencoded letters compare case-insensitively (the
+canonical form is lowercase) and percent-encoded triplets compare with
+uppercase hexadecimal digits, without decoding.
 
 # Security Considerations {#security-considerations}
 
@@ -1482,7 +1584,10 @@ SayWhere provides two layers of error detection (per-word LSB parity and optiona
 - **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums for arbitrary locations
 - **Limited Entropy**: Terminal checksum provides only about 5 bits (32 CRC-8 values or 31 additive values), giving a ~3% false negative rate
 
-The terminal checksum is designed for **error detection** (communication integrity), not **security** (adversarial protection).
+The terminal checksum is designed for **error detection** (communication
+integrity), not **security** (adversarial protection). It covers only the
+location words, so it does not detect corruption or tampering of the URN
+language tag or altitude suffix.
 
 Applications requiring authenticated location assertions should implement additional cryptographic signatures or message authentication codes.
 
@@ -1493,7 +1598,7 @@ Implementations depend on wordlist consistency for correct operation:
 - **Verification Required**: Implementations MUST verify wordlist integrity using cryptographic checksums (SHA-256 or better recommended)
 - **Corruption Impact**: Corrupted or modified wordlists produce incorrect encodings that may place users in unintended or dangerous locations
 - **Supply Chain Security**: Consider signing wordlist files for distribution and verifying signatures before use
-- **Version Control**: Implementations should verify the wordlist version matches the expected version for the encoding/decoding operation
+- **Identity Control**: Implementations should verify the wordlist language tag, version, and digest match the expected identity for the encoding/decoding operation
 
 A compromised wordlist could enable man-in-the-middle attacks where locations are systematically mistranslated.
 
@@ -1571,19 +1676,19 @@ Relevant ancillary documentation:
 : This document serves as the specification for the saywhere URN namespace
 
 Identifier uniqueness considerations:
-: Uniqueness is guaranteed by the deterministic encoding algorithm specified in this document. Each combination of geographic coordinate (latitude, longitude), wordlist language, and OPTIONAL altitude field produces a unique URN at a given precision.
+: SayWhere identifiers are deterministic names for geohash cells, not unique names for arbitrary real-valued coordinates. At a given precision, all coordinates that quantize to the same geohash cell produce the same location words. The identifying tuple is the wordlist identity, geohash cell, OPTIONAL terminal checksum form, and OPTIONAL altitude suffix.
 
 Identifier persistence considerations:
-: SayWhere URNs remain valid and decodable as long as the corresponding wordlist version is available. Wordlists follow semantic versioning and are maintained in public repositories for long-term availability.
+: SayWhere URNs remain valid and decodable as long as the corresponding wordlist identity (language tag, version, and digest) is available. Published wordlists are immutable artifacts.
 
 Process of identifier assignment:
-: SayWhere URNs are not centrally assigned. Any party can generate a valid SayWhere URN by applying the deterministic encoding algorithm specified in this document to geographic coordinates.
+: SayWhere URNs are not centrally assigned. Any party can generate a valid SayWhere URN by applying the deterministic encoding algorithm specified in this document to geographic coordinates at a selected precision.
 
 Process for identifier resolution:
-: SayWhere URNs are decoded to geographic coordinates using the deterministic decoding algorithm specified in {{decoding-algorithm}} of this document. Resolution requires access to the appropriate wordlist version.
+: SayWhere URNs are decoded to geohash cell centers and bounds using the deterministic decoding algorithm specified in {{decoding-algorithm}} of this document. Resolution requires access to the appropriate wordlist identity.
 
 Rules for Lexical Equivalence:
-: Two SayWhere URNs are lexically equivalent if and only if they are identical after Unicode normalization (NFC) and case normalization (lowercase). The comparison is case-insensitive and performed on Unicode-normalized strings.
+: Two SayWhere URNs are lexically equivalent if and only if they are octet-identical after (1) converting all unencoded ASCII letters in the URN to lowercase, (2) converting the hexadecimal digits of any percent-encoded triplets to uppercase, and (3) reducing the OPTIONAL altitude field to its canonical form ({{altitude-canonical}}). Percent-encoded triplets are not decoded during comparison, consistent with Section 3.1 of {{RFC8141}}; this is unambiguous because generators normalize words to NFC before percent-encoding ({{urn-format}}), so each word has exactly one conformant encoded spelling. URNs conforming to this version (language `en`) contain no percent-encoded triplets.
 
 Conformance with URN Syntax:
 : SayWhere URNs conform to the URN syntax specified in {{RFC8141}}. The syntax is formally defined using ABNF in {{urn-format}} of this document.
@@ -1623,12 +1728,12 @@ FOR index, word IN wordlist:
 Implementations MUST pass:
 
 1. All test vectors in {{appendix-test-vectors}}
-2. Roundtrip tests (encode → decode → verify coordinates match)
+2. Roundtrip tests (encode → decode → verify the original coordinates are contained within the decoded bounds)
 3. Per-word LSB parity validation tests
 4. Terminal checksum validation tests (detection and validation)
 5. Error handling tests (both parity and checksum errors)
 6. Boundary condition tests (poles, dateline, altitude extremes)
-7. Altitude round-trip tests (metres, including sub-metre and negative values)
+7. Altitude syntax and canonicalization tests (metres, including sub-metre and negative values; terminal checksums do not cover altitude)
 8. Checksum error detection tests (substitution, omission, transposition)
 
 ## Reference Implementation
@@ -1638,7 +1743,7 @@ A reference implementation in Scheme (Guile) is available for testing and valida
 - Repository: <https://codeberg.org/anuna/saywhere>
 - License: GNU GPL v3
 
-Implementations in other languages that pass the test vectors in {{appendix-test-vectors}} are considered conformant.
+Implementations in other programming languages that pass the test vectors in {{appendix-test-vectors}} are considered conformant.
 
 ## Web Application Demo
 
@@ -1731,8 +1836,9 @@ Expected Output (Hierarchical):
 
 Verification:
   - Each phrase is a prefix of the next phrase ✓
-  - Decoding "grape.column" returns coordinates within NYC metro area ✓
-  - Decoding "grape.column.hip" returns precise location ✓
+  - Decoding "grape.column" returns a cell covering the NYC metro area ✓
+  - Decoding "grape.column.hip" returns a cell whose bounds
+    contain the input coordinate ✓
 ~~~~
 
 ### Test Case 2: London
@@ -1804,7 +1910,8 @@ Expected Output:
 Validation:
   - Decoding detects "hermit" is from CHECKSUM_CRC_32 ✓
   - Computes CRC-8 checksum for ["grape", "column", "hip"] → "hermit" ✓
-  - Checksum validates, returns coordinates with checksum_valid=true ✓
+  - Checksum validates, returns cell center and bounds with
+    checksum_valid=true ✓
 
 Error Detection Test:
   Corrupted: "grape.color.hip.hermit" (column->color)
