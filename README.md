@@ -1,152 +1,195 @@
-# SayWhere - Open Source Geocoding System
+# SayWhere
 
-**Human-Memorable Geographic Coordinates for Emergency Response and Everyday Use**
+[![Status: Experimental](https://img.shields.io/badge/status-experimental-red.svg)](#)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENCE)
+[![Guile: 3.0+](https://img.shields.io/badge/guile-3.0%2B-orange.svg)](INSTALL.md)
+[![IETF I-D](https://img.shields.io/badge/IETF-draft--saywhere--geocoding--02-9cf.svg)](https://datatracker.ietf.org/doc/draft-saywhere-geocoding/)
+[![Web: saywhere.org](https://img.shields.io/badge/web-saywhere.org-green.svg)](https://saywhere.org)
 
-An open-source, deterministic system for encoding geographic coordinates into memorable word phrases and decoding them back to coordinates. Built upon geohash spatial indexing and the BIP-39 mnemonic wordlist standard.
+Reference implementation of **SayWhere**: an open, deterministic geocoding
+system that encodes geographic coordinates into memorable word phrases and
+decodes them back. SayWhere composes two established standards — geohash
+spatial indexing and the BIP-39 mnemonic wordlist — into hierarchical phrases
+with two-layer error detection. The same coordinates always produce the same
+words, phrases decode offline with nothing but the wordlist, and the optional
+terminal checksum can be verified by hand, so a location spoken over radio can
+be validated without electronic devices. Designed for emergency response, where
+digital systems may be unavailable and verbal location sharing is critical.
 
-## 🌍 Overview
+## Quick start
 
-SayWhere transforms precise geographic coordinates into easy-to-communicate word phrases, designed for emergency response scenarios where digital systems may be unavailable and verbal location sharing is critical.
+Prerequisites: GNU Guile 3.0+ (see [INSTALL.md](INSTALL.md)).
 
-## ✨ Key Features
-- ✅ **Deterministic**: Same coordinates always produce same words
-- ✅ **Reversible**: Perfect roundtrip accuracy (within grid precision)
-- ✅ **Error Detection**: Checksum word validates typos and wordlist version
-- ✅ **3D Positioning**: Optional altitude for multi-level structures 🆕
-- ✅ **Open Source**: Fully transparent algorithm, free software implementations
-- ✅ **Self-Contained**: No external API dependencies, can run on client.
-- ✅ **Fast**: Sub-50ms encoding/decoding
-- ✅ **Precise**: As precise as you can measure, saywhere can describe.
-
-## 🚀 Quick Start
-
-### Prerequisites
-- GNU Guile 3.0+ (Scheme implementation)
-
-### Installation
 ```bash
-# Clone repository
 git clone https://codeberg.org/anuna/saywhere.git
 cd saywhere
 
-# Check if Guile is installed
-make check
-
-# Run tests to verify installation
-make test
-
-# Start the API server
-make server
+make check    # verify Guile installation
+make test     # run the test suites
+make server   # start the API server on localhost:8000
 ```
 
-### API Usage
+Encode coordinates:
 
-#### Encode Coordinates
 ```bash
-curl -X POST http://localhost:8000/api/v1/saywhere/encode \
-  -H "Content-Type: application/json" \
-  -d '{
-    "latitude": 40.7128,
-    "longitude": -74.0060,
-    "precision": "HIGH"
-  }'
+curl "http://localhost:8000/api/v1/saywhere/encode?lat=40.7128&lon=-74.0060&words=3&checksum=true"
 
-# Response:
+# Response (abridged):
 # {
-#   "words": "apple.mountain.sunset.verify",
-#   "coordinates": {"latitude": 40.7128, "longitude": -74.0060},
-#   "precision": "HIGH",
-#   "cellSize": "3m x 3m"
+#   "words": "grape.column.hip.hermit",
+#   "locationWords": "grape.column.hip",
+#   "wordCount": 3,
+#   "checksumWord": "hermit",
+#   "checksumAlgorithm": "crc8",
+#   "geo": {"latitude": 40.7128, "longitude": -74.0060},
+#   "precisionMeters": "~900m",
+#   "hierarchical": [...]
 # }
 ```
 
-#### Decode Words
-```bash
-curl -X POST http://localhost:8000/api/v1/saywhere/decode \
-  -H "Content-Type: application/json" \
-  -d '{
-    "words": "apple.mountain.sunset.verify"
-  }'
+Parameters: `lat`, `lon` (required), `words` (1-6, default 3), `lang`
+(default `en`), `alt` (metres), `checksum` (`true` to append a CRC-8 terminal
+checksum word).
 
-# Response:
+Decode a phrase:
+
+```bash
+curl "http://localhost:8000/api/v1/saywhere/decode?words=grape.column.hip.hermit"
+
+# Response (abridged):
 # {
-#   "coordinates": {"latitude": 40.7128, "longitude": -74.0060},
-#   "bounds": {...},
-#   "precision": "HIGH"
+#   "words": "grape.column.hip.hermit",
+#   "geo": {"latitude": 40.7128, "longitude": -74.0060},
+#   "checksumValid": true,
+#   "checksumAlgorithm": "crc8",
+#   "precisionMeters": "~900m"
 # }
 ```
 
-## 📊 Algorithm
+A batch endpoint is available at `POST /api/v1/saywhere/batch`. The hosted web
+app at [saywhere.org](https://saywhere.org) runs the same algorithm entirely
+client-side. See [USAGE.md](USAGE.md) for the full command-line reference.
 
-SayWhere uses **hierarchical word phrases** with variable precision:
-- **1-6 words**: Variable precision from city level (~313km) to sub-metre (~0.027m)
-- **BIP-39 wordlist**: 2048 words from Bitcoin standard
-- **Parity checking**: Each word includes 1-bit error detection
-- **Optional checksum**: CRC-8 checksum to validate word phrases
-- **Optional altitude**: Elevation in metres above the WGS-84 ellipsoid
+## The problem
 
-### Core Principles
+Geographic coordinates are precise but hostile to human communication. A pair
+such as (40.7128, -74.0060) demands exact decimal transcription and offers no
+redundancy: a single misheard digit silently names a different place. Word-based
+geocodes fix memorability, but the dominant system is proprietary — the mapping
+from words to coordinates requires a licensed resolver, cells are deliberately
+non-hierarchical (adjacent squares share no structure), and there is no
+checksum, so transmission errors produce plausible wrong locations rather than
+detectable ones. Open alternatives (raw geohash, Plus Codes) are hierarchical
+and resolver-free but encode into alphanumeric strings nobody can remember or
+say over a noisy radio channel.
 
-- **1-6+ words**: Variable precision from region (~630km) to sub-meter (<3cm) - extensible to 7-8 words for future applications
-- **BIP-39 wordlist**: 2,048 words from Bitcoin mnemonic standard
-- **Two-layer error detection**:
-  1. **Per-word LSB parity**: Each word contains built-in 1-bit parity for individual word validation
-  2. **Optional terminal checksum**: 32-word vocabulary (colors/animals) for phrase-level validation
-- **Hand-calculable**: Terminal checksum can be computed without electronic devices for emergency field verification
-- **Optional altitude**: Signed metres above the WGS-84 ellipsoid (e.g., `:60` = 60 m), per RFC 5870
+| System | Open algorithm | Hierarchical | Memorable | Error detection |
+|--------|----------------|--------------|-----------|-----------------|
+| What3Words | No | No | Yes | None |
+| Geohash | Yes | Yes | No | None |
+| Plus Codes | Yes | Yes | No | None |
+| **SayWhere** | **Yes** | **Yes** | **Yes** | **Two-layer** |
 
-### Encoding Pipeline
+## The solution
 
-1. **Input validation**: Verify latitude [-90, 90], longitude [-180, 180]
-2. **Geohash generation**: Convert coordinates to base32 geohash string
-3. **Chunk processing**: Split geohash into 2-character chunks (10 bits each)
-4. **Parity calculation**: Add 1-bit LSB parity to each chunk (popcount mod 2)
-5. **Word mapping**: Map 11-bit values (10 data + 1 parity) to BIP-39 wordlist
-6. **Phrase assembly**: Join location words with dots for hierarchical structure
-7. **Optional terminal checksum**: Append checksum word from 32-word vocabulary (CRC-8 or simple additive)
-
-### Decoding Pipeline
-
-1. **Phrase parsing**: Split on dots, validate word format
-2. **Checksum detection**: Identify and separate terminal checksum word (if present)
-3. **Word lookup**: Find each location word in BIP-39 wordlist to get 11-bit index
-4. **LSB parity validation**: Verify 1-bit parity for each location word
-5. **Terminal checksum validation**: If present, validate phrase-level checksum (try CRC-8 first, fallback to simple)
-6. **Chunk extraction**: Extract 10-bit chunk value from each location word
-7. **Geohash reconstruction**: Concatenate chunks to form geohash string
-8. **Coordinate decoding**: Decode geohash to latitude/longitude with bounds
-
-### True Hierarchical Prefixes
-
-Each shorter phrase represents an area that **contains** all longer phrases with the same prefix:
+SayWhere maps each pair of geohash characters (10 bits) plus one parity bit to
+a word in the 2,048-word BIP-39 wordlist. Because geohash is a prefix code over
+space, the phrases inherit a true containment property: each shorter phrase
+represents an area that contains every longer phrase sharing its prefix.
 
 ```
-honey                           # ~630km region (contains all below)
-honey.auction                   # ~20km city (contains all below)
-honey.auction.bitter            # ~610m neighborhood (contains all below)
-honey.auction.bitter.river      # ~19m building
-honey.auction.bitter.river.valley  # ~5m precise position
+grape                           # ~900km region (contains all below)
+grape.column                    # ~28km city (contains all below)
+grape.column.hip                # ~900m neighborhood (contains all below)
+grape.column.hip.thought        # ~27m building
+grape.column.hip.thought.pull   # ~90cm precise position
 ```
 
-See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) for complete IETF specification.
+These are the real phrases for New York City (40.7128°N, 74.0060°W), the same
+location used by the specification's test vectors. The prefix property enables
+progressive disclosure — share only the precision the other party needs — and
+prefix-based search (`WHERE phrase LIKE 'grape.column.%'`).
 
-## 🛡️ Two-Layer Error Detection
+Error detection is layered on without extra words for the common case: every
+word carries one parity bit in its least significant index bit, and an optional
+terminal checksum word — drawn from a vocabulary disjoint from the location
+wordlist, so it is unambiguous — validates the whole phrase. One of the two
+checksum methods is computable by hand.
 
-### Layer 1: Per-Word LSB Parity (Built-in)
+## Features
 
-Every word contains a built-in 1-bit parity checksum in its least significant bit (LSB):
-- **10 bits**: Geohash chunk data (2 base32 characters)
-- **1 bit**: Even parity (popcount mod 2)
+- **Deterministic and reversible.** Same coordinates always produce the same
+  words; decoding recovers the cell exactly (roundtrip within grid precision).
+- **Hierarchical precision.** 1-6 words, from ~900km regions to ~2.7cm cells;
+  shorter phrases spatially contain longer ones.
+- **Two-layer error detection.** Per-word LSB parity plus an optional terminal
+  checksum (CRC-8 canonical, or a hand-computable additive method); the
+  checksum word itself identifies which method produced it.
+- **Hand-verifiable.** The additive checksum needs only letter values and
+  arithmetic below 62 — no wordlist, no device.
+- **3D positioning.** Optional altitude suffix in metres above the WGS-84
+  ellipsoid, per RFC 5870.
+- **Self-contained.** No external API dependencies; the web app encodes and
+  decodes entirely client-side. Wordlist integrity is enforced by SHA-256
+  digest verification before use.
+- **Specified.** IETF Internet-Draft with test vectors, ABNF grammar for the
+  URN form, and security considerations.
 
-This catches single-bit errors in individual words automatically during decode, with no additional words required.
+## Algorithm
 
-### Layer 2: Terminal Checksum (Optional)
+**Encoding.** Validate latitude [-90, 90] and longitude [-180, 180]; compute
+the geohash; split it into 2-character chunks (10 bits each); append 1 parity
+bit (popcount mod 2) to each chunk; map each 11-bit value to a BIP-39 word;
+join with dots; optionally append a terminal checksum word.
 
-An optional terminal checksum word provides phrase-level validation. It is drawn
-from one of **two disjoint vocabularies**, and which one it belongs to identifies
+**Decoding.** Split on dots; detect and strip a trailing checksum word (the
+checksum vocabulary is disjoint from BIP-39, so the test is unambiguous); look
+up each location word to recover its 11-bit index; verify per-word parity;
+validate the terminal checksum if present — the vocabulary the checksum word
+belongs to identifies the method (CRC-8 or additive), and exactly one is
+computed; reassemble the geohash; decode to coordinates with error bounds.
+
+### Precision
+
+| Words | Geohash chars | Grid dimensions | Avg size | Use case | Example |
+|-------|---------------|-----------------|----------|----------|---------|
+| 1 | 2 | 1,252km × 624km | ~900km | Country/large region | `grape` |
+| 2 | 4 | 39.1km × 19.5km | ~28km | City | `grape.column` |
+| 3 | 6 | 1.2km × 609m | ~900m | Neighborhood (recommended) | `grape.column.hip` |
+| 4 | 8 | 38.2m × 19m | ~27m | Building | `grape.column.hip.thought` |
+| 5 | 10 | 1.2m × 59.5cm | ~90cm | Room/precise position | `grape.column.hip.thought.pull` |
+| 6 | 12 | 3.7cm × 1.9cm | ~2.7cm | Sub-metre precision | `grape.column.hip.thought.pull.wave` |
+
+Three words (~900m) balance memorability and precision for most uses. The
+conformance range is 1-6 location words: encoders MUST NOT emit more, and
+decoders MUST reject longer phrases. The encoding pattern generalizes beyond 6
+words (each additional word adds ~2 geohash characters of precision while
+preserving the prefix relationship), but rows beyond 6 are non-normative and
+reserved for a future revision of the specification.
+
+Geohash alternates longitude and latitude refinement, 5 bits per base-32
+character. Maximum error at the equator by phrase length: 1 word ±630km,
+2 words ±20km, 3 words ±610m, 4 words ±19m, 5 words ±60cm. Longitude error
+shrinks by cos(latitude) away from the equator.
+
+## Error detection
+
+### Layer 1: per-word parity
+
+Every word encodes 10 bits of geohash data plus 1 even-parity bit (popcount
+mod 2) in its least significant bit. Single-bit errors in any word are caught
+during decode with no additional words transmitted.
+
+### Layer 2: terminal checksum
+
+An optional terminal checksum word validates the whole phrase. It is drawn from
+one of two disjoint vocabularies, and which vocabulary it belongs to identifies
 the algorithm that produced it — so a validator computes exactly one checksum.
+Computing both and accepting either would roughly double the false-negative
+rate.
 
-**`CHECKSUM_CRC_32`** — the canonical CRC-8 method (32 words):
+`CHECKSUM_CRC_32` — the canonical CRC-8 method (32 words):
+
 ```
 amber, ruby, scarlet, emerald, burgundy, crimson, lilac, indigo,
 penguin, starling, walrus, chipmunk, platypus, standard, statue, rascal,
@@ -154,7 +197,9 @@ mustard, hamlet, reactor, shaman, spectrum, sonar, relic, tactic,
 pilgrim, triad, orchid, tuxedo, outpost, pendant, hermit, surplus
 ```
 
-**`CHECKSUM_ADD_31`** — the hand-computable additive method (31 words):
+`CHECKSUM_ADD_31` — the hand-computable additive method (31 words; the
+additive sum reduces modulo the prime 31):
+
 ```
 chestnut, hemlock, sycamore, poplar, jasper, bedrock, garnet, mantis,
 shipyard, pretzel, fathom, stampede, tantrum, plankton, sawdust, tapestry,
@@ -163,12 +208,11 @@ helix, stigma, remnant, nutmeg, anvil, cadence, trinket
 ```
 
 Every one of these 63 words is exact- and prefix-disjoint from all ten official
-BIP-39 wordlists, at least two phonemes distant from every English location word
-(so `gray`/`grape` and `seal`/`sea` cannot arise), spellable from hearing it said
-aloud, and common in spoken English. `scripts/checksum_vocab.py` re-checks each
-of these rules mechanically.
+BIP-39 wordlists, at least two phonemes distant from every English location
+word (so `gray`/`grape` and `seal`/`sea` cannot arise), spellable from hearing
+it said aloud, and common in spoken English. `scripts/checksum_vocab.py`
+re-checks each rule mechanically.
 
-**Example with checksum:**
 ```
 Location:    "grape.column.hip"
 CRC-8:       "hermit"    (CRC-8 → index 30)
@@ -178,35 +222,20 @@ Full phrase: "grape.column.hip.hermit"   (device-generated)
          or  "grape.column.hip.tremor"   (hand-computed)
 ```
 
-**Checksum Algorithms:**
-1. **CRC-8 (canonical)**: mixes the 11-bit word indices; ~3.1% residual (1-in-32)
-2. **Additive (manual)**: hand-calculable without the wordlist; ~3.2% residual (1-in-31)
+Both methods detect word substitution, omission, transposition, and addition
+at ~97%, uniform across error classes and word positions (CRC-8 residual 1/32,
+additive 1/31). Checksums detect accidental errors only — they provide no
+authentication, and an attacker can trivially generate valid phrases.
 
-A validator determines the method from the checksum word and computes **only that
-one**. It must never compute both and accept either: that would roughly double the
-false-negative rate.
+### Hand calculation
 
-**What it detects:**
-- Word substitution: "column" → "color"
-- Word omission: "grape.column.hip" → "grape.hip"
-- Word transposition: "grape.column" → "column.grape"
-- Word addition: Unintended extra words
-
-**Detection rate**: ~97%, uniform across all three error classes and every word
-position. A ~3% residual remains: some corruptions survive the check.
-
-### Emergency Field Verification
-
-The additive checksum multiplies each location word's letter sum by that word's
-**1-based position**, sums the results, and reduces **modulo 31**. The position
-weighting is what makes it order-sensitive — a plain letter sum is unchanged by
-transposing two words, so every permutation would validate. The modulus is prime
-so that every position weight, and every difference between two weights, is
-invertible: detection is uniform at every position. (Modulo 32 it would not be —
-`gcd(4, 32) = 4`, and a substitution in the fourth word would slip through ~12.7%
-of the time.)
-
-It is hand-calculable with a printed reference card:
+The additive checksum multiplies each location word's letter sum by its
+1-based position, sums the results, and reduces modulo 31. Position weighting
+makes it order-sensitive — a plain letter sum would validate every
+transposition. The modulus is prime so that every position weight is
+invertible and detection stays uniform at every position (modulo 32,
+`gcd(4, 32) = 4` and a substitution in the fourth word would slip through
+~12.7% of the time).
 
 ```
 Example: "grape.column.hip"
@@ -223,68 +252,33 @@ Result: CHECKSUM_ADD_31[23] = "tremor"
 Subtract 31 whenever the running total reaches 31 or more, and no step ever
 exceeds 61 — you never need to divide.
 
-This enables rescue operations to verify locations over radio without electronic devices.
+## Altitude
 
-## 🆕 3D Positioning
+Altitude is a signed value in metres above the WGS-84 ellipsoid, following the
+`geo:` URI scheme ([RFC 5870](https://www.rfc-editor.org/info/rfc5870)) and
+GeoJSON ([RFC 7946](https://www.rfc-editor.org/info/rfc7946)). One universally
+understood unit keeps a SayWhere URN self-describing — no hidden step sizes or
+unit configuration. Sub-metre precision is allowed with up to two decimals;
+the range is -30000 to +30000 metres. Altitude is not encoded into the words:
+it rides as an optional `:metres` suffix.
 
-**Unique feature**: Unlike traditional 2D geocoding systems, SayWhere supports vertical positioning with an optional altitude value!
-
-### Metres above WGS-84
-
-Altitude is a signed value in **metres above the WGS-84 ellipsoid**, following
-the convention of the `geo:` URI scheme ([RFC 5870](https://www.rfc-editor.org/info/rfc5870))
-and GeoJSON ([RFC 7946](https://www.rfc-editor.org/info/rfc7946)). Using one
-universally understood unit keeps a SayWhere URN self-describing and
-deterministically resolvable — there are no hidden step sizes or unit
-configuration. Sub-metre precision is allowed with up to two decimals.
-
-| Use case | Application view | Wire value (metres) |
-|----------|------------------|---------------------|
-| Buildings | ~floor 20 | `:60` |
-| Drones | 60 m | `:60` |
-| Aircraft | ~FL060 | `:1829` |
-| Mining/Caves | -50 m | `:-50` |
-
-Applications that think in floors or flight levels convert at their boundary and
-present those units in their own UI; the value on the wire is always metres.
-
-### Use Cases
-
-**Multi-Story Building:**
 ```
-Ground entrance:   grape.column.hip
-~20th-floor office: grape.column.hip:60
+Ground entrance:     grape.column.hip.thought
+Drone at 20 m:       grape.column.hip.thought:20
+Parking level B2:    grape.column.hip.thought:-6
+Sub-metre:           grape.column.hip.thought:20.5
 ```
 
-**Underground Structure:**
-```
-Street level:    grape.column.hip.hermit
-Parking B2:       grape.column.hip.hermit:-6
-Subway platform: grape.column.hip.hermit:-30
-```
+Applications that think in floors or flight levels convert at their own
+boundary; the value on the wire is always metres.
 
-**Drone / Emergency Operations:**
-```
-Ground:        grape.column.hip.hermit
-Drone at 20 m: grape.column.hip.hermit:20
-Sub-metre:     grape.column.hip.hermit:20.5
-```
+## URN format
 
-**Range limits:** -30000 to +30000 metres.
-
-See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) "Altitude Support" for the complete specification.
-
-## 🔗 Canonical URN Format
-
-SayWhere defines a **standardized URN format** (RFC 8141 compliant) for interoperability:
+SayWhere defines an RFC 8141-compliant URN form:
 
 ```
 urn:saywhere:{language}:{word1}.{word2}...{wordN}[.{checksum}][:{altitude}]
 ```
-
-### Examples
-
-**Real URN examples** from the IETF specification:
 
 ```
 # New York City - hierarchical (no checksum)
@@ -292,371 +286,154 @@ urn:saywhere:en:grape
 urn:saywhere:en:grape.column
 urn:saywhere:en:grape.column.hip
 
-# New York City - with terminal checksum
+# With terminal checksum
 urn:saywhere:en:grape.column.hip.hermit
 
 # With altitude: 60 metres above the WGS-84 ellipsoid
 urn:saywhere:en:grape.column.hip.hermit:60
 
-# Underground: 30 metres below
-urn:saywhere:en:grape.column.hip.hermit:-30
-
-# London (from IETF test vectors)
+# London (from the specification's test vectors)
 urn:saywhere:en:kit.puzzle.marine.grit
 
-# Equator/Prime Meridian (0°, 0°)
+# Equator/prime meridian (0°, 0°)
 urn:saywhere:en:divert.zone.zone
-
-# Multilingual examples (checksum vocabulary is language-independent)
-urn:saywhere:es:manzana.montana.atardecer        # Spanish
-urn:saywhere:fr:pomme.montagne.coucher:15        # French with altitude (15 m)
 ```
 
-### Use Cases
+In version 1.0.0 the only conformant language tag is `en`, permanently bound
+to the canonical English wordlist digest; future revisions may define
+additional tags, and the checksum vocabulary stays English for every wordlist.
+See the [IETF draft](specs/ietf/draft-saywhere-geocoding-02.md) for the ABNF
+grammar, parsing rules, and lexical-equivalence rules, and
+[SAYWHERE_URN_EXAMPLES.md](SAYWHERE_URN_EXAMPLES.md) for a catalog of
+real-world examples.
 
-- **Hyperlinks & QR Codes**: Share locations with standardized format
-- **API Integration**: Universal reference format across systems
-- **Semantic Web**: RDF/Linked Data compatibility
-- **Database Storage**: Canonical representation for locations
+## Emergency use
 
-### Display Formats
+**Radio-only rescue.** A hiker reads out "grape column hip tremor"; the
+dispatcher validates the hand-computable checksum word "tremor" with a printed
+reference card, confirms the location (40.7128°N, 74.0060°W), and dispatches —
+no computer required. Words are radio-clear, the checksum catches transmission
+errors, and the location can be pre-computed from maps.
 
-```
-Canonical:  urn:saywhere:en:grape.column.hip
-Short URL:  saywhere://en/grape.column.hip
-Display:    grape.column.hip (en)
-HTTP:       https://saywhere.org/locate?urn=saywhere:en:grape.column.hip:20
-```
+**Multi-level structures.** Teams in a high-rise share one horizontal phrase
+and differ only in the altitude suffix: "grape column hip thought colon
+one-two-six" is ~126 m (~42nd floor), ":114" is ~38th floor, and the bare
+phrase is the ground entrance. The suffix is always metres; applications
+convert to floors at their own boundary.
 
-See [ADR-001](specs/architecture/ADR-001-saywhere-algorithm-design.md#canonical-urn-format) for complete URN specification including parsing rules and validation.
+**Progressive disclosure.** Share `grape.column` (~28km) to name the city,
+`grape.column.hip` (~900m) for the neighborhood, and
+`grape.column.hip.thought` (~27m) only when the other party needs the
+building.
 
-## 🚨 Emergency Use Cases
+## Architecture
 
-SayWhere is designed for scenarios where communication infrastructure may be compromised and rapid verbal location sharing is critical:
+Pure, stateless GNU Guile Scheme. The core modules
+(`saywhere/{core,geohash,wordlist,checksum,sha256}.scm`) are deterministic and
+side-effect free; the HTTP server (`server/`, built on `ice-9` web) and the
+web app are thin shells over the same algorithm. The web app
+(`web/js/app.js`) is a buildless, dependency-free single file that encodes,
+decodes, and validates both checksum methods entirely client-side. Wordlists
+are static JSON artifacts whose SHA-256 digest is verified against the
+canonical digest before use, in both implementations, as the specification
+requires.
 
-### Natural Disasters & Rescue Operations
-
-**Scenario:** Earthquake damage, radio-only communication
-```
-Hiker (over radio): "My location is honey auction bitter red"
-Dispatcher: *validates checksum by hand using reference card*
-System: ✓ Checksum valid - location confirmed (40.7128°N, 74.0060°W)
-Dispatcher: "Coordinates confirmed, dispatching rescue team to Grid 27"
-```
-
-**Why this works:**
-- ✅ Radio-friendly: Clear phonetic words from BIP-39 standard
-- ✅ Error detection: Checksum catches transmission errors
-- ✅ Hand-verifiable: Dispatcher can validate without computers
-- ✅ No GPS required: Location can be pre-computed from maps
-
-### Multi-Level Structure Coordination
-
-**Scenario:** Fire in high-rise building
-```
-Fire Chief: "Teams report positions"
-Team A: "honey auction bitter red colon forty-two" → 42nd floor
-Team B: "honey auction bitter red colon thirty-eight" → 38th floor
-Team C: "honey auction bitter red colon ground" → Ground entrance
-```
-
-**Why this works:**
-- ✅ Same horizontal location: All teams at "honey.auction.bitter.red"
-- ✅ Different vertical positions: Altitude units specify floor
-- ✅ Voice-clear: Numbers are easier than coordinates over radio
-- ✅ No confusion: Each team knows exact vertical position
-
-### Progressive Disclosure for Privacy
-
-**Scenario:** Meeting coordination with privacy
-```
-Initial share:    "Meet me in honey"           # City-level (~28km)
-Getting closer:   "Meet me in honey.auction"   # Neighborhood (~900m)
-At location:      "I'm at honey.auction.bitter" # Building (~27m)
-```
-
-## 📚 Documentation
-
-All documentation follows the **Specification-Driven Development (SDD)** methodology.
-
-### Official Specifications
-
-- **[IETF Draft Specification](specs/ietf/draft-saywhere-geocoding-02.md)** - ⭐ **Primary specification for implementers**
-  - **IETF Internet Draft**: https://datatracker.ietf.org/doc/draft-saywhere-geocoding/
-  - Complete algorithm details with pseudocode
-  - Test vectors and reference implementations
-  - Security considerations and IANA considerations
-  - Formal ABNF grammar for URN format
-- **[RFC-SAYWHERE-001](specs/RFC-SAYWHERE-001.md)** - Alternative RFC format specification
-- **[Architecture Decision Record](specs/architecture/ADR-001-saywhere-algorithm-design.md)** - Algorithm design rationale
-
-### Implementation Documentation
-
-- **[URN Examples](SAYWHERE_URN_EXAMPLES.md)** - Real-world URN catalog with 25+ locations
-- **[Feature Specification](specs/features/SPEC-002-saywhere-coordinate-encoder.md)** - Complete requirements
-- **[Data Model](specs/models/MODEL-004-saywhere-data-model.md)** - File-based data structures
-- **[API Endpoints](specs/endpoints/ENDPOINT-004-saywhere-api.md)** - REST API specification
-- **[Implementation Plan](specs/implementation/IMPL-005-saywhere-implementation.md)** - Development roadmap
-
-### Testing & Validation
-
-- **[URN Test Summary](URN_TEST_SUMMARY.md)** - Comprehensive test coverage (59 tests)
-- [Specs Directory Structure](specs/README.md) - Organization and conventions
-- [Contributing Guide](CONTRIBUTING.md) - How to contribute (coming soon)
-
-## 🎯 Project Status
-- ✅ **Specifications**: Complete
-- ✅ **Core Implementation**: Complete (hierarchical encoding)
-- ✅ **Testing**: Complete (96 tests passing)
-- ✅ **Web API**: saywhere.org/api/v1/saywhere/
-- ✅ **Web App**: saywhere.org
-
-**Current Features:**
-- ✅ Hierarchical encoding/decoding (1-6+ precision levels)
-- ✅ BIP-39 wordlist integration (2,048 words)
-- ✅ Geohash-based spatial indexing
-- ✅ Per-word LSB parity checking
-- ✅ 3D positioning (altitude in metres above WGS-84)
-- ✅ Comprehensive test suite (123 tests)
-- ✅ IETF draft specification with test vectors
-
-**In Development:**
-- 🚧 Terminal checksum implementation (CRC-8 primary, simple additive fallback)
-- 🚧 Checksum auto-detection during decode
-- 🚧 Hand-calculation reference card for emergency scenarios
-
-See [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) for complete specification.
-
-## 🔒 Privacy & Security
-- **No Data Storage**: Coordinates processed on-the-fly, not stored
-- **No PII**: System collects no personal information
-- **Public API**: No authentication required (rate-limited)
-- **CLient side library**: JS implementation to encode/decode on the client
-- **Open Source**: Fully auditable code and algorithm
-
-### Location Privacy
-
-SayWhere phrases encode precise geographic locations. Privacy considerations:
-
-- **Data Minimization**: Implementations should NOT log or store phrases without explicit consent
-- **User Awareness**: Phrases reveal precise physical locations that persist over time
-- **Progressive Disclosure**: Use hierarchical phrases to share only necessary precision
-- **Public Channels**: Phrases shared over radio/public forums should be considered public information
-- **Pervasive Monitoring**: Location data transmission may be subject to surveillance (RFC 7258)
-
-### Checksum Limitations
-
-**Important:** Checksums provide error detection, NOT security:
-
-- ❌ **No Authentication**: Checksums do not provide cryptographic authentication
-- ❌ **Accidental Errors Only**: Detect transmission errors, not deliberate tampering
-- ❌ **Not Security Critical**: Do not rely on checksums for authenticated location data
-- ✅ **Malicious Modification**: An attacker can easily generate valid phrases with correct checksums
-- ✅ **Limited Entropy**: Terminal checksum uses only 5 bits (~3% false negative rate)
-
-For security-critical applications requiring authenticated location assertions, implement additional cryptographic signatures or message authentication codes.
-
-### Wordlist Integrity
-
-Implementations depend on wordlist consistency:
-
-- ✅ **Verification Required**: Verify wordlist integrity using SHA-256 or better
-- ⚠️ **Corruption Impact**: Corrupted wordlists produce incorrect encodings (safety risk)
-- ✅ **Supply Chain Security**: Consider signing wordlist files and verifying signatures
-- ✅ **Version Control**: Verify wordlist version matches expected version
-
-A compromised wordlist could enable attacks where locations are systematically mistranslated.
-
-See [draft-saywhere-geocoding-02 Security Considerations](specs/ietf/draft-saywhere-geocoding-02.md#security-considerations) for complete security considerations.
-
-## 🌐 Precision Levels
-
-SayWhere supports 6+ hierarchical precision levels (extensible to 7-8 words for future high-precision applications):
-
-| Words | Geohash Chars | Grid Dimensions | Avg Size | Use Case | Example |
-|-------|---------------|-----------------|----------|----------|---------|
-| 1 | 2 | 1,252km × 624km | ~900km | Country/Large Region | `honey` |
-| 2 | 4 | 39.1km × 19.5km | ~28km | City | `honey.auction` |
-| 3 | 6 | 1.2km × 609m | ~900m | Neighborhood ⭐ | `honey.auction.bitter` |
-| 4 | 8 | 38.2m × 19m | ~27m | Building | `honey.auction.bitter.river` |
-| 5 | 10 | 1.2m × 59.5cm | ~90cm | Room/Precise Position | `honey.auction.bitter.river.valley` |
-| 6 | 12 | 3.7cm × 1.9cm | ~2.7cm | Sub-Meter Precision | `honey.auction.bitter.river.valley.music` |
-| 7 | 14 | 1.2mm × 0.6mm | ~0.85mm | Millimeter Precision | (future use) |
-| 8 | 16 | 37μm × 19μm | ~27μm | Micron-Level Precision | (future use) |
-
-**⭐ Recommended:** 3 words (~900m) for most use cases - optimal balance between memorability and precision.
-
-**Extensibility:** The algorithm supports phrases of any length. As measurement devices improve, applications can use 7, 8, or more words while maintaining full backward compatibility with shorter phrases.
-
-### Understanding Geohash Precision
-
-Geohash precision is based on base-32 encoding where each character represents 5 bits of spatial information. The algorithm alternates between longitude and latitude refinement, progressively narrowing the geographic area.
-
-**How it works:**
-
-Each base-32 character (5 bits) refines the location:
-- **First bit**: Determines high or low window (splits the range in half)
-- **Remaining 4 bits**: Continue subdividing by 2 with each bit
-
-The algorithm alternates between longitude and latitude:
-- **First character**: World split into 8 columns (longitude) × 4 rows (latitude)
-  - Each cell: 360°/8 = 45° longitude, 180°/4 = 45° latitude
-  - Maximum error: ±22.5° in each direction
-- **Alternating precision**: Longitude and latitude precision alternate, with precision halving differently:
-  - Odd geohash characters: Equal precision for both dimensions
-  - Even geohash characters: Latitude precision is half of longitude precision
-
-**Maximum Location Error by Geohash Length** (at equator, ~110km per degree):
-
-| Geohash Chars | SayWhere Words | Max Error (±km) | Notes |
-|---------------|----------------|-----------------|-------|
-| 1 | 0.5 | ±2,500 | Initial window split |
-| 2 | 1 | ±630 | First complete word |
-| 3 | 1.5 | ±78 | |
-| 4 | 2 | ±20 | Second word complete |
-| 5 | 2.5 | ±2.4 | |
-| 6 | 3 | ±0.61 | Third word complete ⭐ |
-| 7 | 3.5 | ±0.076 | |
-| 8 | 4 | ±0.019 | Fourth word complete |
-| 9 | 4.5 | ±0.0024 | |
-| 10 | 5 | ±0.00060 | Fifth word complete |
-| 11 | 5.5 | ±0.000074 | |
-
-**Note on latitude effects:** The maximum error along the X-axis (longitude) decreases with higher latitudes due to meridian convergence. For example, at 45° latitude, multiply the longitude error by cos(45°) ≈ 0.707, reducing the effective error from ±2,500km to ±1,770km for the first character.
-
-**SayWhere encoding:** Each SayWhere word encodes 2 geohash characters (10 bits of spatial data + 1 parity bit = 11 bits total), which is why the precision table shows words at every 2 geohash characters.
-
-## 🔧 Technology Stack
-
-- **Language**: GNU Guile Scheme 3.0+
-- **Framework**: Built-in web server (ice-9 web)
-- **Algorithm**: Geohash-based spatial indexing
-- **Testing**: SRFI-64 (Scheme testing framework)
-- **Storage**: Static wordlist files (JSON)
-- **Architecture**: Completely stateless, functional programming
-
-## 🧪 Testing
+## Testing
 
 ```bash
-# Run all tests
-make test
-
-# Run individual test suites
+make test               # all suites
 make test-geohash       # 15 tests - geohash encoding/decoding
 make test-wordlist      # 13 tests - BIP-39 wordlist operations
 make test-core          # 36 tests - hierarchical encoding core
 make test-urn-examples  # 59 tests - real-world URN examples
-
-# Run simple integration test
-make test-simple
 ```
 
-**Current Test Results:**
-- ✅ Geohash: 15/15 passing
-- ✅ Wordlist: 13/13 passing
-- ✅ Core: 36/36 passing
-- ✅ URN Examples: 59/59 passing
-- **Total: 123 tests passing**
+123 tests across four suites. The URN example suite covers major cities,
+landmarks, edge cases (equator, poles, date line), and extreme locations.
+Known issue: on some Guile 3.0.x releases, SRFI-64 misreports `test-error`
+assertions as failures even though the implementation raises the expected
+error (verifiable manually); all positive-path tests pass.
 
-See [URN_TEST_SUMMARY.md](URN_TEST_SUMMARY.md) for detailed test coverage including major cities, landmarks, edge cases, and extreme locations.
+## Status and roadmap
 
-## 📈 Performance Targets
+Complete: hierarchical encoding/decoding (1-6 words), per-word parity, both
+terminal checksum methods with auto-detection, altitude support, wordlist
+digest verification, REST API with batch endpoint, client-side web app,
+Docker packaging, production deployment at
+[saywhere.org](https://saywhere.org), and the IETF draft with test vectors.
 
-| Metric | Target | Strategy |
-|--------|--------|----------|
-| Response Time (p95) | < 50ms | In-memory wordlist, optimized algorithm |
-| Throughput | 1000+ RPS | Stateless, horizontally scalable |
-| Concurrent Users | 10,000+ | Load balancing |
-| Error Rate | < 1% | Comprehensive validation |
+In progress: printable hand-calculation reference card, OpenAPI documentation,
+rate limiting, benchmarking and monitoring.
 
-## 🌍 Roadmap
+Future: additional language wordlists (requires a draft revision; language
+tags are permanently bound to wordlist digests), mobile SDKs, voice-optimized
+wordlists for radio.
 
-### Phase 1: Core Algorithm ✅ Complete
-- ✅ Hierarchical encoding algorithm (1-6+ words)
-- ✅ BIP-39 wordlist integration (2,048 words)
-- ✅ Geohash-based spatial indexing
-- ✅ Per-word LSB parity checking
-- ✅ 3D positioning (altitude in metres above WGS-84)
-- ✅ IETF draft specification
-- ✅ Comprehensive test suite (123 tests)
+## Privacy and security
 
-### Phase 2: Error Detection 🚧 In Progress
-- [ ] Terminal checksum implementation
-  - [ ] CRC-8 algorithm (primary)
-  - [ ] Simple additive algorithm (fallback)
-  - [ ] 32-word checksum vocabulary (colors/animals)
-- [ ] Checksum auto-detection during decode
-- [ ] Hand-calculation reference card for field verification
-- [ ] Checksum validation test suite
+SayWhere phrases encode precise physical locations that persist over time.
+Implementations should not log or store phrases without explicit consent;
+phrases shared over radio or public channels should be considered public, and
+location transmission may be subject to pervasive monitoring (RFC 7258). Use
+hierarchical phrases to disclose only the precision required. The system
+itself is stateless and collects nothing: coordinates are processed
+on-the-fly, and the web app never sends coordinates to a server.
 
-### Phase 3: Web API (Upcoming)
-- [ ] REST API implementation with checksum support
-- [ ] OpenAPI/Swagger documentation
-- [ ] Rate limiting and validation
-- [ ] Batch encoding/decoding endpoints
+Checksums provide error detection, not security. The 5-bit terminal checksum
+(~3% residual) detects accidental corruption only; it is trivially forgeable
+and must not be relied on for authenticated location data — add cryptographic
+signatures at the application layer if you need that.
 
-### Phase 4: Deployment (Upcoming)
-- [ ] Docker containerization
-- [ ] Production deployment
-- [ ] Performance benchmarking
-- [ ] Monitoring and logging
-- [ ] DoS protection (rate limiting, batch size limits)
+Wordlist integrity is safety-critical: a corrupted or substituted wordlist
+systematically mistranslates locations. Implementations MUST verify the
+wordlist's SHA-256 digest against the canonical digest for its version before
+use. See the draft's [Security Considerations](specs/ietf/draft-saywhere-geocoding-02.md)
+for the complete analysis.
 
-### Future Enhancements
-- [ ] Multi-language wordlists (Spanish, French, Japanese, Chinese, Korean, Portuguese, Italian, Czech)
-- [ ] Mobile SDKs (iOS, Android)
-- [ ] Emergency reference card generator (printable PDF)
-- [ ] Voice-optimized phonetic wordlists for radio communication
-- [ ] CRC-8 lookup table optimization
-- [ ] Extended precision support (7-8 words for millimeter accuracy)
+## Specifications
 
-## 🤝 Contributing
+Development follows a specification-driven workflow; the IETF draft is the
+primary specification for implementers.
 
-Contributions welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines. (Coming soon)
+- [draft-saywhere-geocoding-02](specs/ietf/draft-saywhere-geocoding-02.md) —
+  complete algorithm with pseudocode, test vectors, ABNF grammar, and security
+  considerations ([datatracker](https://datatracker.ietf.org/doc/draft-saywhere-geocoding/))
+- [RFC-SAYWHERE-001](specs/RFC-SAYWHERE-001.md) — alternative RFC-format specification
+- [ADR-001](specs/architecture/ADR-001-saywhere-algorithm-design.md) — algorithm design rationale
+- [SPEC-002](specs/features/SPEC-002-saywhere-coordinate-encoder.md) — feature requirements
+- [MODEL-004](specs/models/MODEL-004-saywhere-data-model.md) — data model
+- [ENDPOINT-004](specs/endpoints/ENDPOINT-004-saywhere-api.md) — REST API specification
+- [IMPL-005](specs/implementation/IMPL-005-saywhere-implementation.md) — implementation plan
+- [Specs directory structure](specs/README.md) — organization and conventions
 
-### Development Setup
+## Contributing
 
-```bash
-# Clone and setup
-git clone https://codeberg.org/anuna/saywhere.git
-cd saywhere
+Contributions are welcome, including reports of things that don't work or
+aren't clear. Issues and discussions live on
+[Codeberg](https://codeberg.org/anuna/saywhere/issues). Before opening a PR,
+run `make test`. If you're unsure how a change fits, open an issue; we're
+happy to help orient you.
 
-# Verify Guile installation
-make check
+## License
 
-# Run tests
-make test
+GPL-3.0. See [LICENCE](LICENCE).
 
-# Start development server
-make dev-server
+## Acknowledgements
 
-# Or start server on custom port
-make server PORT=3000
+SayWhere builds on established open technologies: **Geohash** (Gustavo
+Niemeyer, 2008) for spatial indexing, **BIP-39** (Palatinus et al., 2013) for
+the 2,048-word mnemonic wordlist, and **GeoWords** by mfrank (Codeberg) as
+inspiration for the altitude component.
+
+## Citation
+
+```bibtex
+@misc{draft-saywhere-geocoding-02,
+  title        = {SayWhere Geocoding System: Human-Memorable Geographic Coordinates},
+  author       = {O'Connor, Hugo},
+  year         = {2026},
+  howpublished = {Internet-Draft draft-saywhere-geocoding-02, IETF},
+  url          = {https://datatracker.ietf.org/doc/draft-saywhere-geocoding/},
+  note         = {Work in Progress}
+}
 ```
-
-## 📜 License
-
-GPL v3
-
-## 🙏 Acknowledgments
-
-The SayWhere system builds upon established open technologies as prior art:
-
-- **Geohash** (Gustavo Niemeyer, 2008): Spatial indexing system using base-32 strings
-- **BIP-39** (Palatinus et al., 2013): Mnemonic wordlist standard with 2,048 words, used by millions in cryptocurrency wallets since 2013
-- **GeoWords (Codeberg)** by mfrank: Inspiration for optional altitude component
-
-Special thanks to the open-source community for feedback and testing of the SayWhere implementation.
-
-## 📞 Contact
-
-- **Issues**: [Codeberg Issues](https://codeberg.org/anuna/saywhere/issues)
-- **Discussions**: [Codeberg Discussions](https://codeberg.org/anuna/saywhere/issues)
-
----
-
-**Status**: ✅ Core Algorithm Complete | ✅ IETF Draft Complete | ✅ Terminal Checksum In Progress
-
-**Created**: 2025-10-10 | **Updated**: 2025-10-12 | **Version**: 1.0.0-alpha | **Tests**: 123/123 passing
-
-**Specification**: [draft-saywhere-geocoding](https://datatracker.ietf.org/doc/draft-saywhere-geocoding/)
