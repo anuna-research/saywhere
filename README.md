@@ -6,7 +6,7 @@
 [![IETF I-D](https://img.shields.io/badge/IETF-draft--saywhere--geocoding--02-9cf.svg)](https://datatracker.ietf.org/doc/draft-saywhere-geocoding/)
 [![Web: saywhere.org](https://img.shields.io/badge/web-saywhere.org-green.svg)](https://saywhere.org)
 
-Reference implementation of **SayWhere**: an open, deterministic geocoding
+**SayWhere** is an open, deterministic geocoding
 system that encodes geographic coordinates into memorable word phrases and
 decodes them back. SayWhere composes two established standards — geohash
 spatial indexing and the BIP-39 mnemonic wordlist — into hierarchical phrases
@@ -16,7 +16,21 @@ terminal checksum can be verified by hand, so a location spoken over radio can
 be validated without electronic devices. Designed for emergency response, where
 digital systems may be unavailable and verbal location sharing is critical.
 
-## Quick start
+The [Rust crate](rust/) is the canonical SayWhere implementation. Use it as the reference for encoding, decoding, and checksum behavior.
+
+## Rust quick start
+
+With Rust and Cargo installed, run the canonical implementation’s tests:
+
+```bash
+git clone https://git.anuna.io/anuna-research/saywhere.git
+cd saywhere
+cargo test --manifest-path rust/Cargo.toml
+```
+
+See the [Rust README](rust/README.md) for library usage.
+
+## Guile HTTP server quick start
 
 Prerequisites: GNU Guile 3.0+ (see [INSTALL.md](INSTALL.md)).
 
@@ -328,7 +342,7 @@ building.
 
 ## Architecture
 
-Pure, stateless GNU Guile Scheme. The core modules
+The Guile implementation uses stateless Scheme modules. Its core modules
 (`saywhere/{core,geohash,wordlist,checksum,sha256}.scm`) are deterministic and
 side-effect free; the HTTP server (`server/`, built on `ice-9` web) and the
 web app are thin shells over the same algorithm. The web app
@@ -338,16 +352,15 @@ are static JSON artifacts whose SHA-256 digest is verified against the
 canonical digest before use, in every implementation, as the specification
 requires.
 
-A Rust implementation lives in [`rust/`](rust/) — same algorithm, same
-draft-02 conformance (both checksum methods, digest verification, strict 1-6
-decode), verified to produce output identical to the Guile reference by its
-`equivalence` and `checksum_equiv` binaries. Run `cargo test` from `rust/`
-(153 tests).
+The canonical Rust crate supports both checksum methods, wordlist digest
+verification, and strict decoding of one to six location words. Its
+`equivalence` and `checksum_equiv` binaries support comparisons with Guile.
 
 ## Testing
 
 ```bash
-make test               # all suites
+cargo test --manifest-path rust/Cargo.toml  # canonical Rust suite
+make test               # Guile suites
 make test-geohash       # 15 tests - geohash encoding/decoding
 make test-wordlist      # 13 tests - BIP-39 wordlist operations
 make test-core          # 36 tests - hierarchical encoding core
